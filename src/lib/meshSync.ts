@@ -521,6 +521,14 @@ export function ensureMeshChannel(): ReturnType<typeof supabase.channel> {
           const current: any[] = raw ? JSON.parse(raw) : [];
           const existingIds = new Set(current.map((a) => a.id));
           for (const item of payload.attendances) {
+            // Abaikan data uji coba bph-nilai lama sebelum migrasi BPH terbaru
+            if (
+              String(item.event_id || '').startsWith('bph-nilai-') &&
+              !String(item.event_id || '').startsWith('bph-nilai-seed-') &&
+              String(item.scanned_at || '') < '2026-11-29T02:00:00'
+            ) {
+              continue;
+            }
             if (!existingIds.has(item.id)) {
               current.unshift(sanitizeMemberIdentity(item));
             }
@@ -529,40 +537,11 @@ export function ensureMeshChannel(): ReturnType<typeof supabase.channel> {
           window.dispatchEvent(new CustomEvent('simak_attendance_sync'));
         } catch {}
       }
-      if (payload.evaluations && typeof payload.evaluations === 'object') {
-        try {
-          const rawOv = localStorage.getItem('simak_evaluations_overrides');
-          const currentOv = rawOv ? JSON.parse(rawOv) : {};
-          const mergedOv = { ...currentOv, ...payload.evaluations };
-          localStorage.setItem('simak_evaluations_overrides', JSON.stringify(mergedOv));
-          window.dispatchEvent(new CustomEvent('simak_evaluations_sync'));
-        } catch {}
-      }
-      if (Array.isArray(payload.leaderboard) && payload.leaderboard.length > 0) {
-        try {
-          localStorage.setItem('simak_leaderboard_cache', JSON.stringify(payload.leaderboard));
-          window.dispatchEvent(new CustomEvent('simak_leaderboard_sync', { detail: payload.leaderboard }));
-        } catch {}
-      }
+      // Abaikan whitelist/pointSettings/evaluations lama dari broadcast P2P karena Cloud Supabase adalah sumber utama
       if (payload.awards && typeof payload.awards === 'object') {
         try {
           localStorage.setItem(AWARDS_STORAGE_KEY, JSON.stringify(payload.awards));
           window.dispatchEvent(new CustomEvent('simak_awards_sync', { detail: payload.awards }));
-        } catch {}
-      }
-      if (payload.pointSettings && typeof payload.pointSettings === 'object') {
-        try {
-          localStorage.setItem('simak_point_settings', JSON.stringify(payload.pointSettings));
-          window.dispatchEvent(new CustomEvent('simak_point_settings_updated', { detail: payload.pointSettings }));
-        } catch {}
-      }
-      if (payload.whitelist && typeof payload.whitelist === 'object') {
-        try {
-          const rawWl = localStorage.getItem('simak_whitelist_overrides');
-          const currentWl = rawWl ? JSON.parse(rawWl) : {};
-          const mergedWl = { ...currentWl, ...payload.whitelist };
-          localStorage.setItem('simak_whitelist_overrides', JSON.stringify(mergedWl));
-          window.dispatchEvent(new CustomEvent('simak_member_sync', { detail: { npm: 'ALL_SYNC' } }));
         } catch {}
       }
       if (payload.leaderboardPublish && typeof payload.leaderboardPublish === 'object') {

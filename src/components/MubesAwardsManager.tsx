@@ -51,9 +51,9 @@ interface MubesAwardsManagerProps {
 }
 
 const DEFAULT_FALLBACK_BPH: BphCandidateItem[] = [
-  { npm: '2414101078', fullName: 'Ahmad Fauzi', full_name: 'Ahmad Fauzi', jabatan: 'Ketua Umum', division: 'BPH' },
-  { npm: '2214100010', fullName: 'Deden Kurniawan', full_name: 'Deden Kurniawan', jabatan: 'Sekretaris Umum', division: 'BPH' },
-  { npm: '2214100025', fullName: 'Siti Rahmawati', full_name: 'Siti Rahmawati', jabatan: 'Bendahara Umum', division: 'BPH' },
+  { npm: '2405101088', fullName: 'Muhamad Agung Aprizal', full_name: 'Muhamad Agung Aprizal', jabatan: 'Ketua Umum', division: 'BPH' },
+  { npm: '2323101002', fullName: 'Fitri Indriyani', full_name: 'Fitri Indriyani', jabatan: 'Penerima Beasiswa Baru', division: 'Belum Ada Divisi' },
+  { npm: '2414101058', fullName: 'Muhamad Fahmi', full_name: 'Muhamad Fahmi', jabatan: 'Penerima Beasiswa Baru', division: 'Belum Ada Divisi' },
 ];
 
 export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
@@ -265,10 +265,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
             bphCandidates.map((rawBph) => {
               const bph = sanitizeMemberIdentity(rawBph);
               const bphId = normalizeStudentId(bph.npm || bph.nim || '');
-              let bphName = bph.full_name || bph.fullName || bphId;
-              if (bphId === '2414101078' || bphName.toLowerCase().includes('pangki')) {
-                bphName = 'Ahmad Fauzi';
-              }
+              const bphName = bph.full_name || bph.fullName || bphId;
               const votes = bphVotesMap[bphId] || 0;
               const totalVotes = Math.max(1, voterList.length);
               const percentage = Math.round((votes / totalVotes) * 100);
@@ -360,7 +357,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                       )}
                     </div>
                     <p className="text-sm font-black text-slate-900">
-                      {winner?.winnerName?.toLowerCase().includes('pangki') ? 'Ahmad Fauzi' : winner?.winnerName}
+                      {winner?.winnerName}
                     </p>
                     {winner?.notes && (
                       <p className="text-xs text-slate-600 italic">"{winner.notes}"</p>
@@ -406,7 +403,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                   required
                   value={winnerName}
                   onChange={(e) => setWinnerName(e.target.value)}
-                  placeholder="Contoh: Ahmad Fauzi atau Nama Proker / Divisi"
+                  placeholder="Contoh: Muhamad Agung Aprizal atau Nama Proker / Divisi"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-blue-600/30 focus:outline-none"
                 />
               </div>

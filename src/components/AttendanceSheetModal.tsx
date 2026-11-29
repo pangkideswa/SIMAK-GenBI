@@ -113,7 +113,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                 KOMISARIAT UNIVERSITAS MAJALENGKA (UNMA)
               </p>
               <p className="text-[10px] text-slate-500 font-mono">
-                Sekretariat: Jl. Raya K.H. Abdul Halim No. 103, Majalengka 45418 &bull; Email: genbiunma.official@gmail.com
+                Sekretariat: Jl. Raya K.H. Abdul Halim No. 103, Majalengka 45418 &bull; Email: genbikomisariatunma@gmail.com
               </p>
             </div>
 

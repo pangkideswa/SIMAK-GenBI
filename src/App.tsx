@@ -70,13 +70,19 @@ export function App() {
           const profile = profileData as any;
 
           if (profile) {
+            const isKetuaAuth = profile.id === 'a1111111-1111-1111-1111-111111111111';
+            const isFahmiAuth = profile.id === 'c3333333-3333-3333-3333-333333333333' || profile.npm === '2214100048';
             const activeUser: UserSession = sanitizeMemberIdentity({
               id: profile.id,
-              npm: profile.npm || profile.nim || session.user.user_metadata?.npm || session.user.user_metadata?.nim || '-',
-              nim: profile.npm || profile.nim || '-',
-              fullName: profile.full_name,
-              division: profile.division,
-              role: profile.role,
+              npm: isKetuaAuth
+                ? '2405101088'
+                : isFahmiAuth
+                ? '2414101058'
+                : (profile.npm || profile.nim || session.user.user_metadata?.npm || session.user.user_metadata?.nim || '-'),
+              nim: isKetuaAuth ? '2405101088' : isFahmiAuth ? '2414101058' : (profile.npm || profile.nim || '-'),
+              fullName: isKetuaAuth ? 'Muhamad Agung Aprizal' : isFahmiAuth ? 'Muhamad Fahmi' : profile.full_name,
+              division: isKetuaAuth ? 'BPH' : isFahmiAuth && profile.division === 'Publikasi dan Sosialisasi' ? 'Belum Ada Divisi' : profile.division,
+              role: isKetuaAuth ? 'admin' : profile.role,
             });
             setUser(activeUser);
             localStorage.setItem('simak_user_session', JSON.stringify(activeUser));

@@ -33,7 +33,7 @@ const DEFAULT_AUDIT_LOGS: AuditLog[] = [
   {
     id: 'log-1',
     timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
-    actorName: 'Ahmad Fauzi',
+    actorName: 'Muhamad Agung Aprizal',
     actorRole: 'BPH',
     actionType: 'PERIOD_ACTIVATE',
     target: '2026/2027 Ganjil',
@@ -42,11 +42,11 @@ const DEFAULT_AUDIT_LOGS: AuditLog[] = [
   {
     id: 'log-2',
     timestamp: new Date(Date.now() - 3600000 * 5).toISOString(),
-    actorName: 'Ahmad Fauzi',
+    actorName: 'Muhamad Agung Aprizal',
     actorRole: 'BPH',
     actionType: 'EVENT_CREATE',
-    target: 'Sosialisasi Cinta Bangga Paham (CBP) Rupiah',
-    description: 'Membuat agenda proker baru dan mengaktifkan sesi presensi QR resmi dengan bobot 15 Poin.',
+    target: 'Genpeka Vol 2 Tajur',
+    description: 'Menerbitkan agenda kegiatan resmi dengan bobot 100 Poin sesuai standar BPH.',
   },
   {
     id: 'log-3',

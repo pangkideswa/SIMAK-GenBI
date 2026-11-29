@@ -71,6 +71,7 @@ import {
   deleteAttendanceRecord,
   filterDeletedAttendances,
   filterDeletedEvents,
+  syncTombstonesFromCloud,
   toggleEventLock,
 } from '../lib/eventSync';
 import { fetchEventsCloud, fetchEvaluationsCloud, saveEvaluationCloud, initMeshSync } from '../lib/meshSync';
@@ -136,7 +137,7 @@ interface PendingAttendance {
 interface EventParticipant {
   id: string;
   user_id: string;
-  status: 'hadir' | 'izin' | 'alfa';
+  status: 'hadir' | 'izin' | 'sakit' | 'alfa' | 'delegasi';
   verified: boolean;
   scanned_at: string;
   full_name: string;
@@ -147,6 +148,7 @@ interface EventParticipant {
 
 const ALL_DIVISIONS: (Division | 'Semua')[] = [
   'Semua',
+  'Belum Ada Divisi',
   'Publikasi dan Sosialisasi',
   'Lingkungan Hidup',
   'Pendidikan',
@@ -155,64 +157,103 @@ const ALL_DIVISIONS: (Division | 'Semua')[] = [
   'BPH',
 ];
 
+const LEGACY_DUMMY_EVENT_IDS = new Set([
+  'e1111111-1111-1111-1111-111111111111',
+  'e2222222-2222-2222-2222-222222222222',
+  'e3333333-3333-3333-3333-333333333333',
+  'e4444444-4444-4444-4444-444444444444',
+]);
+
+const normalizeBphEvent = (ev: any): any => {
+  if (ev?.id === 'evt-genpeka-2026') {
+    return {
+      ...ev,
+      title: 'Genpeka Vol 2 Tajur',
+      points: Number(ev.points) < 50 ? 100 : Number(ev.points || 100),
+      location_name: ev.location_name || 'Desa Tajur',
+    };
+  }
+  return ev;
+};
+
 const DEFAULT_SAMPLE_EVENTS: EventType[] = [
   {
-    id: 'e1111111-1111-1111-1111-111111111111',
-    title: 'Sosialisasi Cinta Bangga Paham (CBP) Rupiah ke SMA Majalengka',
+    id: 'evt-genpeka-2026',
+    title: 'Genpeka Vol 2 Tajur',
     category: 'Proker',
-    event_date: new Date(Date.now() + 86400000 * 2).toISOString(),
-    points: 15,
-    qr_token: 'CBP-UNMA-2026',
+    event_date: '2026-11-22T08:00:00.000Z',
+    points: 100,
+    qr_token: 'GENPEKA-VOL2-TAJUR',
     is_active: true,
     require_location: false,
     target_lat: -6.8362,
     target_lng: 108.2275,
     radius_meters: 250,
+    location_name: 'Desa Tajur',
     created_by: null,
     created_at: new Date().toISOString(),
   },
   {
-    id: 'e2222222-2222-2222-2222-222222222222',
-    title: 'Leadership Camp & Penguatan Kapasitas Generasi Baru Indonesia Cirebon',
+    id: 'evt-mubes-2026',
+    title: 'MUBES (Musyawarah Besar GenBI UNMA)',
     category: 'Wajib',
-    event_date: new Date(Date.now() + 86400000 * 5).toISOString(),
-    points: 25,
-    qr_token: 'LC-GENBI-2026',
-    is_active: true,
-    require_location: true,
-    target_lat: -6.8362,
-    target_lng: 108.2275,
-    radius_meters: 300,
-    created_by: null,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'e3333333-3333-3333-3333-333333333333',
-    title: 'Rapat Pleno & Evaluasi Bulanan Divisi GenBI UNMA',
-    category: 'Rutin',
-    event_date: new Date(Date.now() + 86400000 * 8).toISOString(),
-    points: 10,
-    qr_token: 'PLENO-FEB-2026',
+    event_date: '2026-11-26T08:00:00.000Z',
+    points: 100,
+    qr_token: 'MUBES-GENBI-2026',
     is_active: true,
     require_location: false,
     target_lat: -6.8362,
     target_lng: 108.2275,
     radius_meters: 250,
+    location_name: 'Universitas Majalengka',
     created_by: null,
     created_at: new Date().toISOString(),
   },
   {
-    id: 'e4444444-4444-4444-4444-444444444444',
-    title: 'Penugasan Delegasi Bank Indonesia (Wilayah 9 & 10 Ciayumajakuning)',
+    id: 'evt-del-bnsp-2026',
+    title: 'Delegasi Sertifikasi BNSP',
     category: 'Wajib',
-    event_date: new Date(Date.now() + 86400000 * 12).toISOString(),
-    points: 30,
-    qr_token: 'DELEGASI-BI-2026',
+    event_date: '2026-08-15T08:00:00.000Z',
+    points: 100,
+    qr_token: 'DELEGASI-BNSP-2026',
     is_active: true,
     require_location: false,
     target_lat: -6.7063,
     target_lng: 108.557,
     radius_meters: 50000,
+    location_name: 'KPw BI Cirebon',
+    created_by: null,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'evt-del-hiv-2026',
+    title: 'Delegasi Talkshow HIV/AIDS',
+    category: 'Wajib',
+    event_date: '2026-09-20T08:00:00.000Z',
+    points: 100,
+    qr_token: 'DELEGASI-HIV-2026',
+    is_active: true,
+    require_location: false,
+    target_lat: -6.8362,
+    target_lng: 108.2275,
+    radius_meters: 50000,
+    location_name: 'Majalengka / Eksternal',
+    created_by: null,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'evt-del-tot-2026',
+    title: 'Delegasi Training of Trainer (TOT)',
+    category: 'Wajib',
+    event_date: '2026-10-10T08:00:00.000Z',
+    points: 100,
+    qr_token: 'DELEGASI-TOT-2026',
+    is_active: true,
+    require_location: false,
+    target_lat: -6.7063,
+    target_lng: 108.557,
+    radius_meters: 50000,
+    location_name: 'KPw BI Cirebon',
     created_by: null,
     created_at: new Date().toISOString(),
   },
@@ -226,6 +267,11 @@ const DEFAULT_SAMPLE_WHITELIST: Array<{
   full_name: string;
   division: Division;
   role: Role;
+  jabatan?: string;
+  study_program?: string;
+  semester?: number;
+  gender?: 'L' | 'P';
+  penerimaan?: number;
   is_claimed: boolean;
   created_at: string;
 }> = DEFAULT_ROSTER_60.map((m) => ({
@@ -234,6 +280,11 @@ const DEFAULT_SAMPLE_WHITELIST: Array<{
   full_name: m.full_name,
   division: m.division,
   role: m.role,
+  jabatan: m.jabatan,
+  study_program: m.study_program,
+  semester: m.semester,
+  gender: m.gender,
+  penerimaan: m.penerimaan,
   is_claimed: m.is_claimed,
   created_at: new Date().toISOString(),
 }));
@@ -433,6 +484,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [whiteDivision, setWhiteDivision] = useState<string>('Publikasi dan Sosialisasi');
   const [whiteRole, setWhiteRole] = useState<Role>('member');
   const [whiteJabatan, setWhiteJabatan] = useState<string>('Anggota');
+  const [whiteStudyProgram, setWhiteStudyProgram] = useState<string>('');
+  const [whiteSemester, setWhiteSemester] = useState<number>(5);
+  const [whiteGender, setWhiteGender] = useState<'L' | 'P'>('L');
+  const [whitePenerimaan, setWhitePenerimaan] = useState<number>(1);
   const [isSavingWhitelist, setIsSavingWhitelist] = useState(false);
 
   // Master Jabatan & Divisi State
@@ -448,17 +503,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     division: Division;
     role: Role;
     jabatan?: string;
+    study_program?: string;
+    semester?: number;
+    gender?: 'L' | 'P';
+    penerimaan?: number;
     is_claimed: boolean;
   } | null>(null);
   const [editWhiteFullName, setEditWhiteFullName] = useState('');
   const [editWhiteDivision, setEditWhiteDivision] = useState<string>('Publikasi dan Sosialisasi');
   const [editWhiteRole, setEditWhiteRole] = useState<Role>('member');
   const [editWhiteJabatan, setEditWhiteJabatan] = useState<string>('Anggota');
+  const [editWhiteStudyProgram, setEditWhiteStudyProgram] = useState<string>('');
+  const [editWhiteSemester, setEditWhiteSemester] = useState<number>(5);
+  const [editWhiteGender, setEditWhiteGender] = useState<'L' | 'P'>('L');
+  const [editWhitePenerimaan, setEditWhitePenerimaan] = useState<number>(1);
   const [isUpdatingWhitelist, setIsUpdatingWhitelist] = useState(false);
 
   // Fetch Data Awal Asli Supabase & Cloud Mesh
   const loadAdminData = async () => {
     try {
+      await syncTombstonesFromCloud();
       // 1. Ambil Events Asli dengan Overrides Lokal & Cloud Sync
       const { data: eventData } = await supabase
         .from('events')
@@ -498,17 +562,56 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           mergedEvents.unshift(ovEv);
         }
       }
-      const validEvents = mergedEvents.filter((ev: any) => ev.category !== 'mubes-system');
+      const validEvents = mergedEvents
+        .filter((ev: any) => {
+          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
+          // Hapus event dummy GENPEKA lama (+15 poin / token GENBI-ZCZRB9) agar diganti data asli Excel Genpeka Vol 2 Tajur
+          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
+          if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
+          return true;
+        })
+        .map(normalizeBphEvent);
+      for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
+        if (!validEvents.some((e: any) => e.id === bphEv.id)) {
+          validEvents.push(bphEv);
+        }
+      }
       const finalActiveEvents = filterDeletedEvents(validEvents as EventType[]);
       setEvents(finalActiveEvents);
 
       // 2. Ambil Rekap Keaktifan Seluruh Anggota (Terpadu Supabase + Overrides Permanen + Cloud API)
+      // Sinkronkan juga authorized_members dari Supabase agar perubahan divisi/jabatan lintas perangkat selalu menang atas cache lokal
+      try {
+        const { data: cloudAuthMembers, error: cloudAuthErr } = await (supabase.from('authorized_members') as any).select('*');
+        if (!cloudAuthErr && cloudAuthMembers && cloudAuthMembers.length > 0) {
+          const rawWl = localStorage.getItem('simak_whitelist_overrides');
+          const wlOverrides = rawWl ? JSON.parse(rawWl) : {};
+          for (const am of cloudAuthMembers) {
+            const cleanAmId = normalizeStudentId(am.npm || am.nim);
+            if (!cleanAmId) continue;
+            wlOverrides[cleanAmId] = {
+              ...(wlOverrides[cleanAmId] || {}),
+              full_name: am.full_name || wlOverrides[cleanAmId]?.full_name,
+              division: am.division || wlOverrides[cleanAmId]?.division,
+              role: am.role || wlOverrides[cleanAmId]?.role,
+              ...(am.jabatan ? { jabatan: am.jabatan } : {}),
+              ...(am.study_program ? { study_program: am.study_program } : {}),
+              ...(am.semester ? { semester: am.semester } : {}),
+              ...(am.gender ? { gender: am.gender } : {}),
+              ...(am.penerimaan ? { penerimaan: am.penerimaan } : {}),
+            };
+          }
+          localStorage.setItem('simak_whitelist_overrides', JSON.stringify(wlOverrides));
+        }
+      } catch {}
+
       const cloudEvals = await fetchEvaluationsCloud();
       const { data: evalData } = await supabase
         .from('member_evaluations')
         .select('*')
         .order('total_points', { ascending: false });
 
+      const officialNpmSet = new Set(DEFAULT_ROSTER_60.map((m) => m.npm));
       const evalMap = new Map<string, MemberEvaluation>();
       for (const item of DEFAULT_SAMPLE_LEADERBOARD) {
         const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
@@ -517,13 +620,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       if (cloudEvals && cloudEvals.length > 0) {
         for (const item of cloudEvals as MemberEvaluation[]) {
           const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
-          if (key) evalMap.set(key, { ...(evalMap.get(key) || {}), ...item });
+          if (key && officialNpmSet.has(key)) {
+            evalMap.set(key, { ...(evalMap.get(key) || {}), ...item });
+          }
         }
       }
       if (evalData && evalData.length > 0) {
         for (const item of evalData as MemberEvaluation[]) {
           const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
-          if (key) evalMap.set(key, { ...(evalMap.get(key) || {}), ...item });
+          if (!key || !evalMap.has(key)) continue;
+          const prev = evalMap.get(key)!;
+          // Pertahankan user_id, role, division, jabatan resmi jika database lama masih menyimpan identitas pra-revisi
+          evalMap.set(key, {
+            ...prev,
+            total_points: item.total_points ?? prev.total_points,
+            attendance_percentage: item.attendance_percentage ?? prev.attendance_percentage,
+            predicate: item.predicate || prev.predicate,
+            avatar_url: item.avatar_url || prev.avatar_url,
+          });
         }
       }
       const baseEvals = Array.from(evalMap.values());
@@ -542,11 +656,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         await syncPointSettingsFromCloud();
         if (supaAtts && supaAtts.length > 0) {
           for (const sa of supaAtts as any[]) {
+            if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
+            // Abaikan catatan +Nilai uji coba lama sebelum migrasi BPH 2026-11-29 agar tidak menggandakan Keaktifan
+            if (
+              String(sa.event_id || '').startsWith('bph-nilai-') &&
+              !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
+              String(sa.scanned_at || '') < '2026-11-29T02:00:00'
+            ) {
+              continue;
+            }
             if (!localAllAtt.some((la) => la.id === sa.id || (la.user_id === sa.user_id && la.event_id === sa.event_id))) {
               localAllAtt.push(sa);
             }
           }
-          localAllAtt = filterDeletedAttendances(localAllAtt);
+          // Bersihkan sisa bph-nilai uji coba lama dari localAllAtt sebelum menghitung poin
+      localAllAtt = localAllAtt.filter((a: any) => {
+        if (
+          String(a.event_id || '').startsWith('bph-nilai-') &&
+          !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
+          String(a.scanned_at || '') < '2026-11-29T02:00:00'
+        ) {
+          return false;
+        }
+        return true;
+      });
+      localAllAtt = filterDeletedAttendances(localAllAtt);
         }
       } catch {}
 
@@ -562,6 +696,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           localAllAtt.push(sa);
         }
       }
+      // Bersihkan sisa bph-nilai uji coba lama dari localAllAtt sebelum menghitung poin
+      localAllAtt = localAllAtt.filter((a: any) => {
+        if (
+          String(a.event_id || '').startsWith('bph-nilai-') &&
+          !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
+          String(a.scanned_at || '') < '2026-11-29T02:00:00'
+        ) {
+          return false;
+        }
+        return true;
+      });
       localAllAtt = filterDeletedAttendances(localAllAtt);
 
       const eventMap = new Map(finalActiveEvents.map((ev) => [ev.id, ev]));
@@ -624,76 +769,86 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           });
           const bonusAtts = allUserAtts.filter((a) => String(a.event_id || '').startsWith('bph-nilai-'));
 
-          if (eventAtts.length > 0 || bonusAtts.length > 0) {
-            const uniqueByEvent = new Map<string, any>();
-            for (const a of eventAtts) {
-              const matchedEv =
-                eventMap.get(a.event_id) ||
-                (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-              const dedupKey = matchedEv?.id || a.event_id;
-              if (!uniqueByEvent.has(dedupKey)) uniqueByEvent.set(dedupKey, a);
-            }
-            let rHadir = 0;
-            let rIzin = 0;
-            let rAlfa = 0;
-            let rPoints = 0;
-            uniqueByEvent.forEach((a) => {
-              if (a.status === 'alfa') {
-                rAlfa += 1;
-              } else if (a.verified) {
-                if (a.status === 'izin') {
-                  rIzin += 1;
-                } else if (a.status === 'hadir' || a.status === 'delegasi') {
-                  rHadir += 1;
-                  const evObj =
-                    eventMap.get(a.event_id) ||
-                    (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                  const pts = Number(
-                    a.event_points ??
-                      evObj?.points ??
-                      (a.status === 'delegasi' ? getPointSettings().delegasiPoints : getPointSettings().defaultEventPoints)
-                  );
-                  rPoints += pts;
-                }
+          const uniqueByEvent = new Map<string, any>();
+          for (const a of eventAtts) {
+            const matchedEv =
+              eventMap.get(a.event_id) ||
+              (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
+            const dedupKey = matchedEv?.id || a.event_id;
+            if (!uniqueByEvent.has(dedupKey)) uniqueByEvent.set(dedupKey, a);
+          }
+          let rHadir = 0;
+          let rIzin = 0;
+          let rSakit = 0;
+          let rAlfa = 0;
+          let rDelegasi = 0;
+          let rKeaktifan = 0;
+          let rPoints = 0;
+          const izinSakitPts = getPointSettings().izinSakitPoints ?? 30;
+          const defaultEvPts = getPointSettings().defaultEventPoints ?? 100;
+          const defaultDelPts = getPointSettings().delegasiPoints ?? 100;
+
+          uniqueByEvent.forEach((a) => {
+            if (a.status === 'alfa') {
+              rAlfa += 1;
+            } else if (a.verified) {
+              if (a.status === 'izin') {
+                rIzin += 1;
+                rPoints += izinSakitPts;
+              } else if (a.status === 'sakit') {
+                rSakit += 1;
+                rPoints += izinSakitPts;
+              } else if (a.status === 'delegasi') {
+                rDelegasi += 1;
+                rPoints += Number(a.event_points ?? defaultDelPts);
+              } else if (a.status === 'hadir') {
+                rHadir += 1;
+                const evObj =
+                  eventMap.get(a.event_id) ||
+                  (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
+                const pts = Number(a.event_points ?? evObj?.points ?? defaultEvPts);
+                rPoints += pts;
               }
-            });
-            for (const b of bonusAtts) {
-              rPoints += Number(b.event_points ?? 0);
             }
-            rPoints = Math.max(0, rPoints);
-
-            const rPct =
-              finalActiveEvents.length > 0
-                ? Math.min(100, Math.round((rHadir / totalAgendaCount) * 100))
-                : m.attendance_percentage;
-            const rPred: EvaluationPredicate = computeEvaluationPredicate(rPoints, rPct);
-            return {
-              ...m,
-              phone: resolvedPhone,
-              total_points: rPoints,
-              total_hadir: rHadir,
-              total_izin: rIzin,
-              total_alfa: rAlfa,
-              attendance_percentage: rPct,
-              predicate: rPred,
-            };
+          });
+          const uniqueBonus = new Map<string, any>();
+          for (const b of bonusAtts) {
+            const bKey = b.id || b.event_id;
+            if (bKey && !uniqueBonus.has(bKey)) uniqueBonus.set(bKey, b);
           }
+          uniqueBonus.forEach((b) => {
+            rKeaktifan += 1;
+            rPoints += Number(b.event_points ?? 100);
+          });
+          rPoints = Math.max(0, rPoints);
 
-          if (finalActiveEvents.length > 0 && m.total_hadir > finalActiveEvents.length) {
-            const cappedHadir = finalActiveEvents.length;
-            return {
-              ...m,
-              phone: resolvedPhone,
-              total_hadir: cappedHadir,
-              attendance_percentage: Math.min(100, Math.round((cappedHadir / totalAgendaCount) * 100)),
-            };
-          }
+          const totalHadirAll = rHadir + rDelegasi;
+          const rPct =
+            finalActiveEvents.length > 0
+              ? Math.min(100, Math.round((totalHadirAll / totalAgendaCount) * 100))
+              : 0;
+          const rPred: EvaluationPredicate = computeEvaluationPredicate(rPoints, rPct);
           return {
             ...m,
             phone: resolvedPhone,
+            total_points: rPoints,
+            total_hadir: totalHadirAll,
+            total_izin: rIzin,
+            total_sakit: rSakit,
+            total_alfa: rAlfa,
+            seluruh_hadir: rHadir,
+            delegasi_count: rDelegasi,
+            keaktifan_count: rKeaktifan,
+            attendance_percentage: rPct,
+            predicate: rPred,
           };
         })
-        .sort((a, b) => b.total_points - a.total_points);
+        .sort((a, b) => {
+          if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+          const aTotalAktif = (a.seluruh_hadir ?? a.total_hadir ?? 0) + (a.delegasi_count ?? 0) + (a.keaktifan_count ?? 0);
+          const bTotalAktif = (b.seluruh_hadir ?? b.total_hadir ?? 0) + (b.delegasi_count ?? 0) + (b.keaktifan_count ?? 0);
+          return bTotalAktif - aTotalAktif;
+        });
 
       setEvaluations(reconciledEvals);
 
@@ -935,9 +1090,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         if (rawPersonal) {
           const personal = JSON.parse(rawPersonal);
           const foundPersonal = personal
-            .filter((a: any) => a.status === 'hadir')
+            .filter((a: any) => a.status === 'hadir' || a.status === 'delegasi')
             .map((a: any) => a.event_id);
           bphAttList.push(...foundPersonal);
+        }
+
+        // Sertakan juga riwayat resmi Excel (DEFAULT_SEEDED_ATTENDANCES_60) untuk akun BPH aktif
+        const effectiveBphNpm = user.id === 'a1111111-1111-1111-1111-111111111111' ? '2405101088' : cleanUserNpm;
+        for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
+          if (
+            (sa.user_id === user.id || (effectiveBphNpm && sa.npm === effectiveBphNpm)) &&
+            (sa.status === 'hadir' || sa.status === 'delegasi')
+          ) {
+            bphAttList.push(sa.event_id);
+          }
         }
 
         setBphAttendedEventIds((prev) => Array.from(new Set([...prev, ...bphAttList])));
@@ -997,21 +1163,47 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         .select('*')
         .order('created_at', { ascending: false });
 
+      const officialNpmSet = new Set(DEFAULT_ROSTER_60.map((m) => m.npm));
       const combinedMap = new Map<string, any>();
       for (const d of DEFAULT_SAMPLE_WHITELIST) {
         const studentId = normalizeStudentId(d.npm || d.nim);
         if (studentId) combinedMap.set(studentId, d);
       }
 
+      const stripNullish = (obj: Record<string, any>) => {
+        const clean: Record<string, any> = {};
+        for (const [k, v] of Object.entries(obj)) {
+          if (v !== null && v !== undefined && v !== '') clean[k] = v;
+        }
+        return clean;
+      };
+
       if (!error && data && data.length > 0) {
+        const toBackfill: any[] = [];
         for (const d of data) {
           const studentId = normalizeStudentId(d.npm || d.nim);
-          if (studentId) {
-            combinedMap.set(studentId, {
-              ...(combinedMap.get(studentId) || {}),
-              ...d,
+          if (!studentId || !officialNpmSet.has(studentId)) continue;
+          const seedItem = combinedMap.get(studentId);
+          combinedMap.set(studentId, {
+            ...(seedItem || {}),
+            ...stripNullish(d),
+          });
+          // Jika kolom baru di Supabase Cloud masih null, sinkronkan balik dari data resmi Excel ke Cloud
+          if (seedItem && (!d.study_program || !d.semester || !d.gender || !d.penerimaan)) {
+            toBackfill.push({
+              npm: studentId,
+              study_program: d.study_program || seedItem.study_program,
+              semester: d.semester ?? seedItem.semester,
+              gender: d.gender || seedItem.gender,
+              penerimaan: d.penerimaan ?? seedItem.penerimaan,
             });
           }
+        }
+        if (toBackfill.length > 0 && navigator.onLine) {
+          (supabase.from('authorized_members') as any)
+            .upsert(toBackfill, { onConflict: 'npm' })
+            .then(() => {})
+            .catch(() => {});
         }
       }
 
@@ -1023,9 +1215,41 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         if (raw) overrides = JSON.parse(raw);
       } catch {}
 
+      // Jika Supabase authorized_members mengembalikan data cloud, jadikan cloud sebagai sumber kebenaran agar editan dari Laptop langsung muncul di HP
+      const cloudNpmSet = new Set<string>();
+      if (!error && data && data.length > 0) {
+        for (const d of data) {
+          const studentId = normalizeStudentId(d.npm || d.nim);
+          if (!studentId) continue;
+          cloudNpmSet.add(studentId);
+          overrides[studentId] = {
+            ...(overrides[studentId] || {}),
+            full_name: d.full_name || overrides[studentId]?.full_name,
+            division: d.division || overrides[studentId]?.division,
+            role: d.role || overrides[studentId]?.role,
+            ...(d.jabatan ? { jabatan: d.jabatan } : {}),
+            ...(d.study_program ? { study_program: d.study_program } : {}),
+            ...(d.semester ? { semester: d.semester } : {}),
+            ...(d.gender ? { gender: d.gender } : {}),
+            ...(d.penerimaan ? { penerimaan: d.penerimaan } : {}),
+          };
+        }
+        try {
+          localStorage.setItem('simak_whitelist_overrides', JSON.stringify(overrides));
+        } catch {}
+      }
+
       const merged = baseList.map((d: any) => {
         const studentId = normalizeStudentId(d.npm || d.nim);
         const ov = overrides[studentId];
+        if (cloudNpmSet.has(studentId)) {
+          return {
+            ...ov,
+            ...stripNullish(d),
+            npm: studentId,
+            nim: studentId,
+          };
+        }
         return {
           ...d,
           npm: studentId,
@@ -1078,6 +1302,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         division: whiteDivision as Division,
         role: whiteRole,
         jabatan: whiteJabatan,
+        study_program: whiteStudyProgram.trim() || undefined,
+        semester: Number(whiteSemester),
+        gender: whiteGender,
+        penerimaan: Number(whitePenerimaan),
         is_claimed: false,
         created_at: new Date().toISOString(),
       };
@@ -1088,19 +1316,37 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setWhiteDivision('Publikasi dan Sosialisasi');
       setWhiteRole('member');
       setWhiteJabatan('Anggota');
+      setWhiteStudyProgram('');
+      setWhiteSemester(5);
+      setWhiteGender('L');
+      setWhitePenerimaan(1);
       setIsSavingWhitelist(false);
       showToast(`Sukses menambahkan ${whiteFullName} (${whiteJabatan || whiteRole}) ke SK Whitelist!`, 'success');
       return;
     }
     try {
-      const { error } = await (supabase.from('authorized_members') as any).insert({
+      const baseInsertPayload = {
         npm: whiteNpm.trim(),
         nim: whiteNpm.trim(),
         full_name: whiteFullName.trim(),
         division: whiteDivision,
         role: whiteRole,
         is_claimed: false,
-      });
+      };
+      const extendedInsertPayload = {
+        ...baseInsertPayload,
+        jabatan: whiteJabatan,
+        study_program: whiteStudyProgram.trim() || null,
+        semester: Number(whiteSemester),
+        gender: whiteGender,
+        penerimaan: Number(whitePenerimaan),
+      };
+
+      let { error } = await (supabase.from('authorized_members') as any).insert(extendedInsertPayload);
+      if (error && error.code !== '23505') {
+        const fallback = await (supabase.from('authorized_members') as any).insert(baseInsertPayload);
+        error = fallback.error;
+      }
 
       if (error) {
         if (error.code === '23505') {
@@ -1115,6 +1361,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         division: whiteDivision,
         role: whiteRole,
         jabatan: whiteJabatan,
+        study_program: whiteStudyProgram.trim() || undefined,
+        semester: Number(whiteSemester),
+        gender: whiteGender,
+        penerimaan: Number(whitePenerimaan),
       });
 
       showToast(`Sukses menambahkan ${whiteFullName} (${whiteJabatan || whiteRole}) ke SK Whitelist!`, 'success');
@@ -1124,6 +1374,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setWhiteDivision('Publikasi dan Sosialisasi');
       setWhiteRole('member');
       setWhiteJabatan('Anggota');
+      setWhiteStudyProgram('');
+      setWhiteSemester(5);
+      setWhiteGender('L');
+      setWhitePenerimaan(1);
       loadWhitelistMembers();
     } catch (err: any) {
       showToast(err.message || 'Gagal menambahkan anggota ke SK Whitelist.', 'error');
@@ -1217,6 +1471,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         .filter((l) => l.length > 0);
 
       const validDivisions: Division[] = [
+        'Belum Ada Divisi',
         'Publikasi dan Sosialisasi',
         'Lingkungan Hidup',
         'Pendidikan',
@@ -1231,6 +1486,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         full_name: string;
         division: Division;
         role: Role;
+        study_program?: string | null;
+        semester?: number | null;
+        gender?: 'L' | 'P' | null;
+        penerimaan?: number | null;
         is_claimed: boolean;
       }> = [];
 
@@ -1248,10 +1507,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         if (cols.length >= 2) {
           const rawId = cols[0];
           const full_name = cols[1];
-          let division: Division = 'Publikasi dan Sosialisasi';
+          let division: Division = 'Belum Ada Divisi';
           let role: Role = 'member';
 
-          if (cols.length >= 3) {
+          if (cols.length >= 3 && cols[2]) {
             const rawDiv = cols[2];
             const matched = validDivisions.find(
               (vd) => vd.toLowerCase() === rawDiv.toLowerCase()
@@ -1259,7 +1518,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             if (matched) division = matched;
           }
 
-          if (cols.length >= 4) {
+          if (cols.length >= 4 && cols[3]) {
             const rawRole = cols[3].toLowerCase();
             if (rawRole.includes('kadiv') || rawRole.includes('kepala')) {
               role = 'kadiv';
@@ -1268,6 +1527,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             }
           }
 
+          const study_program = cols[4] ? cols[4] : null;
+          const semester = cols[5] && !Number.isNaN(Number(cols[5])) ? Number(cols[5]) : null;
+          const rawGender = cols[6]?.toUpperCase();
+          const gender = rawGender === 'L' || rawGender === 'P' ? (rawGender as 'L' | 'P') : null;
+          const penerimaan = cols[7] && !Number.isNaN(Number(cols[7])) ? Number(cols[7]) : null;
+
           if (rawId && full_name) {
             toInsert.push({
               npm: rawId,
@@ -1275,6 +1540,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               full_name,
               division,
               role,
+              ...(study_program ? { study_program } : {}),
+              ...(semester ? { semester } : {}),
+              ...(gender ? { gender } : {}),
+              ...(penerimaan ? { penerimaan } : {}),
               is_claimed: false,
             });
           }
@@ -1791,14 +2060,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             normalizeStudentId(item.npm || item.nim) === cleanUserNpm
           ) {
             const nextHadir = (item.total_hadir || 0) + 1;
-            const nextPoints = (item.total_points || 0) + (ev.points || 15);
-            const nextPredicate: any =
-              nextPoints >= 80 ? 'Sangat Aktif' : nextPoints >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+            const nextPoints = (item.total_points || 0) + (ev.points || 100);
+            const nextPct = Math.min(100, Math.round((nextHadir / Math.max(1, events.length)) * 100));
+            const nextPredicate: any = computeEvaluationPredicate(nextPoints, nextPct);
             return {
               ...item,
               total_hadir: nextHadir,
               total_points: nextPoints,
-              attendance_percentage: Math.min(100, Math.round((nextHadir / Math.max(1, events.length)) * 100)),
+              attendance_percentage: nextPct,
               predicate: nextPredicate,
             };
           }
@@ -1918,6 +2187,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setEditWhiteDivision(item.division);
     setEditWhiteRole(item.role);
     setEditWhiteJabatan(item.jabatan || resolveUserJabatan(item));
+    setEditWhiteStudyProgram((item as any).study_program || '');
+    setEditWhiteSemester(Number((item as any).semester || 5));
+    setEditWhiteGender(((item as any).gender as 'L' | 'P') || 'L');
+    setEditWhitePenerimaan(Number((item as any).penerimaan || 1));
     setShowEditWhitelistModal(true);
   };
 
@@ -1936,6 +2209,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       division: editWhiteDivision as Division,
       role: editWhiteRole,
       jabatan: editWhiteJabatan,
+      study_program: editWhiteStudyProgram.trim() || undefined,
+      semester: Number(editWhiteSemester),
+      gender: editWhiteGender,
+      penerimaan: Number(editWhitePenerimaan),
     };
 
     // 1. Perbarui state whitelist secara instan di UI
@@ -1977,6 +2254,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       division: editWhiteDivision,
       role: editWhiteRole,
       jabatan: editWhiteJabatan,
+      study_program: editWhiteStudyProgram.trim() || undefined,
+      semester: Number(editWhiteSemester),
+      gender: editWhiteGender,
+      penerimaan: Number(editWhitePenerimaan),
     });
 
     setShowEditWhitelistModal(false);
@@ -2009,15 +2290,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
     try {
       const matchedParticipant = participants.find((p) => p.id === attendanceId);
-      const eventPoints = selectedEventForParticipants?.points || 10;
+      const eventPoints = selectedEventForParticipants?.points || 100;
+      const deductionPoints =
+        matchedParticipant?.status === 'izin' || matchedParticipant?.status === 'sakit'
+          ? (getPointSettings().izinSakitPoints ?? 30)
+          : matchedParticipant?.status === 'alfa'
+          ? 0
+          : eventPoints;
       const targetUserId = matchedParticipant?.user_id;
       const targetNpm = matchedParticipant?.npm || matchedParticipant?.nim;
 
-      // 1. Jalankan fungsi hapus terpadu (Supabase, blacklist lokal, cache all_attendances, user sessions & sinkronisasi mesh realtime)
+      // 1. Jalankan fungsi hapus terpadu (Supabase, blacklist cloud+lokal, cache all_attendances, user sessions & sinkronisasi mesh realtime)
       await deleteAttendanceRecord(attendanceId, selectedEventForParticipants?.id, {
         userId: targetUserId,
         npm: targetNpm,
-        points: eventPoints,
+        points: deductionPoints,
       });
 
       // 2. Perbarui state peserta saat ini
@@ -2031,9 +2318,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             (targetNpm && (ev.npm === targetNpm || ev.nim === targetNpm)) ||
             (targetUserId && ev.user_id === targetUserId)
           ) {
-            const nextPts = Math.max(0, (ev.total_points || 0) - eventPoints);
-            const nextHadir = Math.max(0, (ev.total_hadir || 1) - 1);
-            const nextPredicate: EvaluationPredicate = nextPts >= 80 ? 'Sangat Aktif' : nextPts >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+            const nextPts = Math.max(0, (ev.total_points || 0) - deductionPoints);
+            const nextHadir =
+              matchedParticipant?.status === 'izin' || matchedParticipant?.status === 'sakit' || matchedParticipant?.status === 'alfa'
+                ? (ev.total_hadir || 0)
+                : Math.max(0, (ev.total_hadir || 1) - 1);
+            const nextPredicate: EvaluationPredicate = computeEvaluationPredicate(
+              nextPts,
+              Math.min(100, Math.round((nextHadir / Math.max(1, events.length)) * 100))
+            );
             const updated: MemberEvaluation = {
               ...ev,
               total_points: nextPts,
@@ -2539,48 +2832,52 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
     const headers = [
       'No',
+      'Nama',
+      'Prodi',
       'NPM',
-      'Nama Lengkap Sesuai SK',
+      'Semester',
       'Divisi',
-      'Jabatan / Amanah',
-      'Total Hadir',
-      'Total Izin',
-      'Total Alfa',
-      'Persentase Kehadiran (%)',
-      'Total Poin Keaktifan',
-      'Predikat Keaktifan',
-      'Rekomendasi Kelayakan Beasiswa',
+      'L/P',
+      'Penerimaan',
+      'HADIR',
+      'IZIN',
+      'SAKIT',
+      'DELEGASI',
+      'KEAKTIFAN',
+      'TOTAL',
+      'RANK',
+      'KET',
     ];
 
     const rows = evaluations.map((m, index) => {
       const studentId = m.npm || m.nim || '-';
-      const roleName =
-        m.role === 'admin'
-          ? 'BPH'
-          : m.role === 'kadiv'
-          ? 'Kepala Divisi (Kadiv)'
-          : 'Anggota';
-
-      let rekomendasi = 'PERLU EVALUASI & PEMBINAAN BPH';
-      if (m.predicate === 'Sangat Aktif' || m.total_points >= 80) {
-        rekomendasi = 'SANGAT DIREKOMENDASIKAN (Pertahankan Beasiswa)';
-      } else if (m.predicate === 'Aktif' || m.total_points >= 60) {
-        rekomendasi = 'DIREKOMENDASIKAN (Lanjut Beasiswa)';
-      }
+      const rosterMeta = DEFAULT_ROSTER_60.find((r) => r.npm === normalizeStudentId(studentId));
+      const prodi = m.study_program || rosterMeta?.study_program || '-';
+      const semester = m.semester ?? rosterMeta?.semester ?? '-';
+      const gender = m.gender || rosterMeta?.gender || '-';
+      const penerimaan = m.penerimaan ?? rosterMeta?.penerimaan ?? '-';
+      const seluruhHadir = m.seluruh_hadir ?? m.total_hadir ?? 0;
+      const delegasiCount = m.delegasi_count ?? 0;
+      const keaktifanCount = m.keaktifan_count ?? 0;
+      const sakitCount = m.total_sakit ?? 0;
 
       return [
         index + 1,
-        `"${studentId}"`,
         `"${m.full_name}"`,
+        `"${prodi}"`,
+        `"${studentId}"`,
+        semester,
         `"${m.division}"`,
-        `"${roleName}"`,
-        m.total_hadir,
+        `"${gender}"`,
+        penerimaan,
+        seluruhHadir,
         m.total_izin,
-        m.total_alfa,
-        `"${m.attendance_percentage}%"`,
+        sakitCount,
+        delegasiCount,
+        keaktifanCount,
         m.total_points,
+        index + 1,
         `"${m.predicate}"`,
-        `"${rekomendasi}"`,
       ];
     });
 
@@ -2610,6 +2907,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  // Export LPJ Excel (.xlsx) 4 Sheet persis sesuai Template BPH (KEAKTIFAN, DELEGASI, SELURUH, RANKING)
+  const handleExportLPJExcel = async () => {
+    if (evaluations.length === 0) {
+      showToast('Tidak ada data rekap untuk diekspor.', 'warning');
+      return;
+    }
+    try {
+      const { exportLpjExcelWorkbook } = await import('../lib/lpjExport');
+      const fileName = exportLpjExcelWorkbook({
+        evaluations,
+        events,
+        periodLabel: selectedSemester || '2026/2027 Ganjil',
+      });
+      showToast(`Berhasil mengekspor ${fileName} (4 Sheet: KEAKTIFAN, DELEGASI, SELURUH, RANKING)!`, 'success');
+    } catch (err: any) {
+      showToast('Gagal mengekspor Excel: ' + (err?.message || 'Error'), 'error');
+    }
   };
 
   const filteredEvaluations = evaluations
@@ -3340,11 +3656,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
 
                     <button
-                      onClick={handleExportCSV}
+                      onClick={handleExportLPJExcel}
                       className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      title="Export Workbook Excel (.xlsx) 4 Sheet sesuai Template BPH"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Export Excel LPJ</span>
+                    </button>
+                    <button
+                      onClick={handleExportCSV}
+                      className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1 border border-slate-200 transition cursor-pointer"
+                      title="Export format CSV tunggal"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Export CSV</span>
+                      <span>CSV</span>
                     </button>
                   </div>
                 </div>
@@ -3359,19 +3684,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50/90 text-slate-500 border-b border-slate-200">
+                          <th className="py-3 px-2.5 font-bold text-center">Rank</th>
                           <th className="py-3 px-3.5 font-bold">Anggota</th>
                           <th className="py-3 px-3 font-bold">Divisi</th>
-                          <th className="py-3 px-3 font-bold text-center">Hadir</th>
-                          <th className="py-3 px-3 font-bold text-center">Izin</th>
-                          <th className="py-3 px-3 font-bold text-center">Alfa</th>
-                          <th className="py-3 px-3 font-bold text-right">Poin</th>
+                          <th className="py-3 px-2.5 font-bold text-center">Hadir</th>
+                          <th className="py-3 px-2.5 font-bold text-center">Izin</th>
+                          <th className="py-3 px-2.5 font-bold text-center">Sakit</th>
+                          <th className="py-3 px-2.5 font-bold text-center">Delegasi</th>
+                          <th className="py-3 px-2.5 font-bold text-center">Keaktifan</th>
+                          <th className="py-3 px-3 font-bold text-right">Total</th>
                           <th className="py-3 px-3.5 font-bold text-center">Predikat</th>
                           <th className="py-3 px-3 font-bold text-center">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {filteredEvaluations.map((rawM) => {
+                        {filteredEvaluations.map((rawM, rowIdx) => {
                           const m = sanitizeMemberIdentity(rawM);
+                          const rosterMeta = DEFAULT_ROSTER_60.find(
+                            (r) => r.npm === normalizeStudentId(m.npm || m.nim)
+                          );
+                          const memberProdi = m.study_program || rosterMeta?.study_program;
+                          const memberSem = m.semester ?? rosterMeta?.semester;
+                          const memberPen = m.penerimaan ?? rosterMeta?.penerimaan;
                           const predColor =
                             m.predicate === 'Sangat Aktif'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -3383,6 +3717,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                           return (
                             <tr key={m.user_id} className="hover:bg-slate-50/70 transition">
+                              <td className="py-2.5 px-2.5 text-center font-black text-slate-500">
+                                #{rowIdx + 1}
+                              </td>
                               <td className="py-2.5 px-3.5">
                                 <div className="flex items-center gap-2.5">
                                   {resolveAvatarUrl(m) ? (
@@ -3405,19 +3742,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         </span>
                                       )}
                                     </div>
-                                    <span className="font-mono text-[10px] text-slate-400">
+                                    <span className="font-mono text-[10px] text-slate-400 block">
                                       {m.npm || m.nim}
                                       {(m as any).phone ? ` • ${(m as any).phone}` : ''}
                                     </span>
+                                    {(memberProdi || memberSem || memberPen) && (
+                                      <span className="text-[10px] text-slate-500 block truncate max-w-[200px]">
+                                        {memberProdi ? `${memberProdi}` : ''}
+                                        {memberSem ? ` • Sem ${memberSem}` : ''}
+                                        {memberPen ? ` • Pen. ${memberPen}` : ''}
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </td>
                               <td className="py-2.5 px-3 font-medium text-slate-600">{m.division}</td>
-                              <td className="py-2.5 px-3 text-center font-bold text-slate-800">
-                                {m.total_hadir}
+                              <td className="py-2.5 px-2.5 text-center font-bold text-slate-800">
+                                {m.seluruh_hadir ?? m.total_hadir}
                               </td>
-                              <td className="py-2.5 px-3 text-center text-slate-600">{m.total_izin}</td>
-                              <td className="py-2.5 px-3 text-center text-slate-600">{m.total_alfa}</td>
+                              <td className="py-2.5 px-2.5 text-center text-slate-600">{m.total_izin}</td>
+                              <td className="py-2.5 px-2.5 text-center text-slate-600">{m.total_sakit ?? 0}</td>
+                              <td className="py-2.5 px-2.5 text-center font-semibold text-indigo-700">{m.delegasi_count ?? 0}</td>
+                              <td className="py-2.5 px-2.5 text-center font-semibold text-emerald-700">{m.keaktifan_count ?? 0}</td>
                               <td className="py-2.5 px-3 text-right">
                                 <span className="font-black text-blue-600">{m.total_points}</span>
                               </td>
@@ -3756,8 +4102,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <th className="py-3.5 px-4 text-center">Rank</th>
                         <th className="py-3.5 px-4">Nama Lengkap & NPM</th>
                         <th className="py-3.5 px-4">Divisi & Jabatan</th>
-                        <th className="py-3.5 px-4 text-center">Hadir / Izin / Alfa</th>
-                        <th className="py-3.5 px-4 text-center">Persentase</th>
+                        <th className="py-3.5 px-4 text-center">Hadir / Izin / Sakit</th>
+                        <th className="py-3.5 px-4 text-center">Delegasi / Keaktifan</th>
                         <th className="py-3.5 px-4 text-center">Total Poin</th>
                         <th className="py-3.5 px-4 text-center">Predikat</th>
                         <th className="py-3.5 px-4 text-center">Rapor PDF</th>
@@ -3834,18 +4180,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                             <td className="py-3.5 px-4 text-center">
                               <div className="inline-flex items-center gap-1 font-mono text-[11px] font-bold">
-                                <span className="text-emerald-600">{ev.total_hadir || 0}H</span>
+                                <span className="text-emerald-600">{ev.seluruh_hadir ?? ev.total_hadir ?? 0}H</span>
                                 <span className="text-slate-300">&bull;</span>
-                                <span className="text-amber-600">{ev.total_izin || 0}I</span>
+                                <span className="text-blue-600">{ev.total_izin || 0}I</span>
                                 <span className="text-slate-300">&bull;</span>
-                                <span className="text-rose-600">{ev.total_alfa || 0}A</span>
+                                <span className="text-amber-600">{ev.total_sakit || 0}S</span>
                               </div>
                             </td>
 
                             <td className="py-3.5 px-4 text-center">
-                              <span className="font-black text-slate-900 font-mono">
-                                {ev.attendance_percentage}%
-                              </span>
+                              <div className="inline-flex items-center gap-1 font-mono text-[11px] font-bold">
+                                <span className="text-indigo-600">{ev.delegasi_count ?? 0}D</span>
+                                <span className="text-slate-300">&bull;</span>
+                                <span className="text-purple-600">{ev.keaktifan_count ?? 0}K</span>
+                              </div>
                             </td>
 
                             <td className="py-3.5 px-4 text-center">
@@ -3964,7 +4312,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 {identifier}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 font-extrabold text-slate-900">{w.full_name}</td>
+                            <td className="py-3.5 px-4">
+                              <span className="font-extrabold text-slate-900 block">{w.full_name}</span>
+                              {((w as any).study_program || (w as any).semester || (w as any).penerimaan) && (
+                                <span className="text-[10px] text-slate-500 block mt-0.5">
+                                  {(w as any).study_program || ''}
+                                  {(w as any).semester ? ` • Sem ${(w as any).semester}` : ''}
+                                  {(w as any).penerimaan ? ` • Pen. ${(w as any).penerimaan}` : ''}
+                                  {(w as any).gender ? ` (${(w as any).gender})` : ''}
+                                </span>
+                              )}
+                            </td>
                             <td className="py-3.5 px-4 font-medium text-slate-600">{w.division}</td>
                             <td className="py-3.5 px-4 text-center">
                               {(() => {
@@ -4617,7 +4975,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     required
                     value={manualMemberNpm}
                     onChange={(e) => setManualMemberNpm(e.target.value)}
-                    placeholder="Masukkan NPM (contoh: 2214100048)"
+                    placeholder="Masukkan NPM (contoh: 2414101058)"
                     className="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-blue-600/30 focus:outline-none"
                   />
                   <button
@@ -4655,7 +5013,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
                         <span>{p.npm || p.nim}</span>
                         <span>&bull;</span>
-                        <span>Divisi {p.division}</span>
+                        <span>{p.division}</span>
                         <span>&bull;</span>
                         <span className="text-blue-700 font-sans font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/50">
                           {formatDateTimeWIB(p.scanned_at)}
@@ -4821,6 +5179,53 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="col-span-2 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Program Studi</label>
+                  <input
+                    type="text"
+                    value={whiteStudyProgram}
+                    onChange={(e) => setWhiteStudyProgram(e.target.value)}
+                    placeholder="cth: Informatika"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Semester</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={14}
+                    value={whiteSemester}
+                    onChange={(e) => setWhiteSemester(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">L / P</label>
+                  <select
+                    value={whiteGender}
+                    onChange={(e) => setWhiteGender(e.target.value as 'L' | 'P')}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                  >
+                    <option value="L">L (Laki-laki)</option>
+                    <option value="P">P (Perempuan)</option>
+                  </select>
+                </div>
+                <div className="col-span-2 sm:col-span-4 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Penerimaan Ke-</label>
+                  <select
+                    value={whitePenerimaan}
+                    onChange={(e) => setWhitePenerimaan(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                  >
+                    <option value={1}>Penerimaan 1 (Batch 1)</option>
+                    <option value={2}>Penerimaan 2 (Batch 2)</option>
+                    <option value={3}>Penerimaan 3 (Batch 3)</option>
+                  </select>
+                </div>
+              </div>
+
               <div className="pt-2 flex gap-2">
                 <button
                   type="button"
@@ -4954,6 +5359,53 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="col-span-2 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Program Studi</label>
+                  <input
+                    type="text"
+                    value={editWhiteStudyProgram}
+                    onChange={(e) => setEditWhiteStudyProgram(e.target.value)}
+                    placeholder="cth: Informatika"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Semester</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={14}
+                    value={editWhiteSemester}
+                    onChange={(e) => setEditWhiteSemester(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">L / P</label>
+                  <select
+                    value={editWhiteGender}
+                    onChange={(e) => setEditWhiteGender(e.target.value as 'L' | 'P')}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                  >
+                    <option value="L">L (Laki-laki)</option>
+                    <option value="P">P (Perempuan)</option>
+                  </select>
+                </div>
+                <div className="col-span-2 sm:col-span-4 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Penerimaan Ke-</label>
+                  <select
+                    value={editWhitePenerimaan}
+                    onChange={(e) => setEditWhitePenerimaan(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                  >
+                    <option value={1}>Penerimaan 1 (Batch 1)</option>
+                    <option value={2}>Penerimaan 2 (Batch 2)</option>
+                    <option value={3}>Penerimaan 3 (Batch 3)</option>
+                  </select>
+                </div>
+              </div>
+
               <div className="pt-2 flex gap-2">
                 <button
                   type="button"
@@ -5006,10 +5458,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
               <span className="font-bold block text-slate-800">Format Kolom (Pemisah Koma atau Tab):</span>
               <p className="font-mono text-[10px] bg-white p-1.5 rounded-lg border border-slate-200 text-slate-700">
-                NPM, Nama Lengkap, Divisi, Role (Opsional: member/kadiv/admin)
+                NPM, Nama Lengkap, Divisi, Role, Prodi, Semester, L/P, Penerimaan
               </p>
               <p className="text-[10px] text-slate-400">
-                Contoh: <code>2414101078, Ahmad Fauzi, Publikasi dan Sosialisasi, kadiv</code>
+                Contoh: <code>2323101002, Fitri Indriyani, Belum Ada Divisi, member, Pendidikan Bahasa Inggris, 7, P, 2</code>
               </p>
             </div>
 
@@ -5057,7 +5509,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               rows={6}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder="Tempelkan baris data CSV di sini...&#10;22.14.1.0028, Ahmad Fauzi, Pendidikan, member&#10;22.14.1.0045, Siti Nurhaliza, Lingkungan Hidup, kadiv"
+              placeholder="Tempelkan baris data CSV di sini...&#10;2414101058, Muhamad Fahmi, Belum Ada Divisi, member&#10;2405101088, Muhamad Agung Aprizal, BPH, admin"
               className="w-full p-3 text-xs font-mono border border-slate-200 rounded-2xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 resize-none"
             />
 

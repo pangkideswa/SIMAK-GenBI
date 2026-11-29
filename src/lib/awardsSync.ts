@@ -100,8 +100,8 @@ export const DEFAULT_MUBES_AWARDS: MubesAwardsState = {
       id: 'bph-terbaik',
       categoryTitle: 'BPH Terbaik',
       categorySubtitle: 'Dipilih secara demokratis melalui voting seluruh anggota & Kadiv',
-      winnerName: 'Ahmad Fauzi',
-      winnerDivision: 'Pengabdian Masyarakat',
+      winnerName: 'Muhamad Agung Aprizal',
+      winnerDivision: 'BPH',
       winnerRole: 'BPH',
       notes: 'Dedikasi tinggi dalam manajemen operasional dan digitalisasi sistem SIMAK GENBI',
     },
@@ -189,7 +189,7 @@ export function sanitizeAwardsState(raw: any): MubesAwardsState {
     };
     const incomingWin = rawWinners[cat.id] || {};
     const rawWinnerName = incomingWin.winnerName || defaultWin.winnerName || '';
-    const safeWinnerName = rawWinnerName.toLowerCase().includes('pangki') ? 'Ahmad Fauzi' : rawWinnerName;
+    const safeWinnerName = rawWinnerName;
     mergedWinners[cat.id] = {
       ...defaultWin,
       ...incomingWin,

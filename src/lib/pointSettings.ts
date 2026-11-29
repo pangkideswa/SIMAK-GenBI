@@ -11,12 +11,15 @@ import { broadcastAttendanceRecorded, broadcastPointSettingsMutated } from './me
 import { sanitizeMemberIdentity } from './attendanceSync';
 
 const SETTINGS_KEY = 'simak_point_settings';
-const DEFAULT_DELEGASI_POINTS = 25;
+const DEFAULT_DELEGASI_POINTS = 100;
+const DEFAULT_EVENT_POINTS = 100;
+const DEFAULT_IZIN_SAKIT_POINTS = 30;
 const CLOUD_SETTINGS_QR_TOKEN = 'SIMAK_POINT_SETTINGS_V1';
 
 export interface PointSettings {
-  delegasiPoints: number; // default: 25
-  defaultEventPoints: number; // default: 15
+  delegasiPoints: number; // standar BPH: 100
+  defaultEventPoints: number; // standar BPH: 100
+  izinSakitPoints?: number; // standar BPH: 30
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -33,9 +36,16 @@ export async function syncPointSettingsFromCloud(): Promise<PointSettings> {
       .maybeSingle();
 
     if (data && typeof data.points === 'number') {
+      const rawDelegasi = Number(data.points || DEFAULT_DELEGASI_POINTS);
+      const rawEvent = Number(data.radius_meters || DEFAULT_EVENT_POINTS);
+      // Abaikan setelan lama pra-BPH (< 50 poin) agar standar BPH (100/30) tetap berlaku
+      if (rawDelegasi < 50 && rawEvent < 50) {
+        return local;
+      }
       const cloudSettings: PointSettings = {
-        delegasiPoints: Number(data.points || DEFAULT_DELEGASI_POINTS),
-        defaultEventPoints: Number(data.radius_meters || 15),
+        delegasiPoints: rawDelegasi,
+        defaultEventPoints: rawEvent,
+        izinSakitPoints: DEFAULT_IZIN_SAKIT_POINTS,
         updatedAt: data.updated_at || new Date().toISOString(),
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(cloudSettings));
@@ -139,7 +149,7 @@ export async function updateMemberPointsDirectly(
   }
 
   const cappedPoints = Math.max(0, Number(newTotalPoints));
-  const nextPredicate = cappedPoints >= 80 ? 'Sangat Aktif' : cappedPoints >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+  const nextPredicate = cappedPoints >= 850 ? 'Sangat Aktif' : cappedPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
 
   try {
     // 1. Ambil evaluasi eksisting dari localStorage

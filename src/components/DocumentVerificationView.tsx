@@ -3,6 +3,7 @@ import { ShieldCheck, CheckCircle2, ArrowRight } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { normalizeStudentId } from '../lib/memberSync';
 import { sanitizeMemberIdentity } from '../lib/attendanceSync';
+import { DEFAULT_EVALUATIONS_60 } from '../lib/defaultRoster';
 import { formatDateLongIndo } from '../lib/dateUtils';
 
 interface DocumentVerificationViewProps {
@@ -18,6 +19,9 @@ export const DocumentVerificationView: React.FC<DocumentVerificationViewProps> =
     fullName: string;
     division: string;
     role: string;
+    studyProgram?: string;
+    semester?: number;
+    penerimaan?: number;
     totalPoints: number;
     predicate: string;
   } | null>(null);
@@ -25,7 +29,7 @@ export const DocumentVerificationView: React.FC<DocumentVerificationViewProps> =
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const npm = params.get('npm') || '2414101078';
+    const npm = params.get('npm') || '2405101088';
     const date = params.get('date') || new Date().toISOString().split('T')[0];
     setNpmParam(npm);
     setDateParam(date);
@@ -48,13 +52,25 @@ export const DocumentVerificationView: React.FC<DocumentVerificationViewProps> =
           .or(`npm.eq.${cleanNpm},nim.eq.${cleanNpm}`)
           .maybeSingle();
 
-        const safeProf = sanitizeMemberIdentity({ npm: cleanNpm, full_name: profData?.full_name });
+        const seedEval = DEFAULT_EVALUATIONS_60.find((m) => normalizeStudentId(m.npm) === cleanNpm);
+        const { data: authData } = await (supabase.from('authorized_members') as any)
+          .select('full_name, division, role, study_program, semester, penerimaan')
+          .or(`npm.eq.${cleanNpm},nim.eq.${cleanNpm}`)
+          .maybeSingle();
+
+        const safeProf = sanitizeMemberIdentity({
+          npm: cleanNpm,
+          full_name: authData?.full_name || profData?.full_name || seedEval?.full_name,
+        });
         // Cek overrides lokal
         let localName = safeProf?.full_name;
-        let localDiv = profData?.division || 'Publikasi dan Sosialisasi';
-        let localRole = profData?.role || 'member';
-        let localPoints = Number(evalData?.total_points ?? 85);
-        let localPredicate = evalData?.predicate || 'Sangat Aktif';
+        let localDiv = authData?.division || profData?.division || seedEval?.division || 'Belum Ada Divisi';
+        let localRole = authData?.role || profData?.role || seedEval?.role || 'member';
+        let localProdi = authData?.study_program || seedEval?.study_program || '-';
+        let localSem = authData?.semester ?? seedEval?.semester ?? undefined;
+        let localPen = authData?.penerimaan ?? seedEval?.penerimaan ?? undefined;
+        let localPoints = Number(evalData?.total_points ?? seedEval?.total_points ?? 0);
+        let localPredicate = evalData?.predicate || seedEval?.predicate || 'Aktif';
 
         try {
           const rawOv = localStorage.getItem('simak_whitelist_overrides');
@@ -65,6 +81,9 @@ export const DocumentVerificationView: React.FC<DocumentVerificationViewProps> =
               localName = ov.full_name || localName;
               localDiv = ov.division || localDiv;
               localRole = ov.role || localRole;
+              localProdi = ov.study_program || localProdi;
+              localSem = ov.semester ?? localSem;
+              localPen = ov.penerimaan ?? localPen;
             }
           }
 
@@ -80,18 +99,21 @@ export const DocumentVerificationView: React.FC<DocumentVerificationViewProps> =
         } catch {}
 
         setMemberData({
-          fullName: localName || 'Ahmad Fauzi',
+          fullName: localName || 'Anggota GenBI UNMA',
           division: localDiv,
           role: localRole,
+          studyProgram: localProdi,
+          semester: localSem,
+          penerimaan: localPen,
           totalPoints: localPoints,
           predicate: localPredicate,
         });
       } catch {
         setMemberData({
-          fullName: 'Ahmad Fauzi',
+          fullName: 'Muhamad Agung Aprizal',
           division: 'BPH',
           role: 'admin',
-          totalPoints: 95,
+          totalPoints: 900,
           predicate: 'Sangat Aktif',
         });
       } finally {
@@ -164,6 +186,17 @@ export const DocumentVerificationView: React.FC<DocumentVerificationViewProps> =
               <span className="text-slate-400">Divisi Kepengurusan:</span>
               <span className="font-bold text-slate-200">{memberData.division}</span>
             </div>
+
+            {(memberData.studyProgram || memberData.semester || memberData.penerimaan) && (
+              <div className="flex justify-between items-center py-1.5 border-b border-slate-800/60">
+                <span className="text-slate-400">Prodi / Sem / Pen.:</span>
+                <span className="font-bold text-slate-200 text-right">
+                  {memberData.studyProgram || '-'}
+                  {memberData.semester ? ` • Sem ${memberData.semester}` : ''}
+                  {memberData.penerimaan ? ` • Pen. ${memberData.penerimaan}` : ''}
+                </span>
+              </div>
+            )}
 
             <div className="flex justify-between items-center py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">Akumulasi Poin Keaktifan:</span>

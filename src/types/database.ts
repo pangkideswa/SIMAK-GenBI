@@ -4,13 +4,14 @@ export type Division =
   | 'Pendidikan'
   | 'Pengabdian Masyarakat'
   | 'Kewirausahaan'
-  | 'BPH';
+  | 'BPH'
+  | 'Belum Ada Divisi';
 
 export type Role = 'superadmin' | 'admin' | 'kadiv' | 'member';
 
 export type EventCategory = 'Wajib' | 'Proker' | 'Rutin';
 
-export type AttendanceStatus = 'hadir' | 'izin' | 'alfa' | 'delegasi';
+export type AttendanceStatus = 'hadir' | 'izin' | 'sakit' | 'alfa' | 'delegasi';
 
 export type EvaluationPredicate = 'Sangat Aktif' | 'Aktif' | 'Perlu Pembinaan' | 'Anggota Baru';
 
@@ -22,8 +23,12 @@ export interface Profile {
   full_name: string;
   division: Division;
   role: Role;
+  jabatan?: string | null;
   phone?: string | null;
   study_program?: string | null;
+  semester?: number | null;
+  gender?: 'L' | 'P' | null;
+  penerimaan?: number | null;
   avatar_url?: string | null;
   bio?: string | null;
   is_activated?: boolean;
@@ -151,11 +156,21 @@ export interface MemberEvaluation {
   full_name: string;
   division: Division;
   role: Role;
+  jabatan?: string;
+  study_program?: string | null;
+  semester?: number | null;
+  gender?: 'L' | 'P' | null;
+  penerimaan?: number | null;
+  phone?: string | null;
   avatar_url?: string | null;
   total_points: number;
   total_hadir: number;
   total_izin: number;
+  total_sakit?: number;
   total_alfa: number;
+  seluruh_hadir?: number;
+  delegasi_count?: number;
+  keaktifan_count?: number;
   attendance_percentage: number;
   predicate: EvaluationPredicate;
 }

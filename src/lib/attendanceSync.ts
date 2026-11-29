@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { normalizeStudentId } from './memberSync';
+import { clearAttendanceTombstone } from './eventSync';
 import { broadcastAttendanceRecorded, saveEvaluationCloud } from './meshSync';
 import type { MemberEvaluation, Role, Division, EvaluationPredicate } from '../types/database';
 
@@ -75,79 +76,18 @@ export function purgeSuperAdminFromCache(): void {
       }
     }
 
-    // 4. Bersihkan cache avatar & nama akun demo Pangki Deswa Rayhandi -> Ahmad Fauzi
+    // 4. Pastikan sesi lama 2414101078 tidak lagi memaksa nama Ahmad Fauzi (kini Pangki Deswa Rayhandi)
     try {
-      localStorage.removeItem('simak_avatar_2414101078');
-      localStorage.removeItem('simak_avatar_a1111111-1111-1111-1111-111111111111');
-      localStorage.removeItem('simak_avatar_admin');
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i);
-        if (!key) continue;
-        if ((key.includes('2414101078') || key.includes('a1111111-1111')) && key.startsWith('simak_avatar_')) {
-          localStorage.removeItem(key);
-        }
-        if (key.toLowerCase().includes('pangki')) {
-          localStorage.removeItem(key);
-        }
-      }
-
-      // Bersihkan juga simak_user_session jika masih tersimpan nama Pangki
       const rawSess = localStorage.getItem('simak_user_session');
       if (rawSess) {
         try {
           const sess = JSON.parse(rawSess);
-          if (
-            String(sess.fullName || '').toLowerCase().includes('pangki') ||
-            sess.npm === '2414101078' ||
-            sess.id === 'a1111111-1111-1111-1111-111111111111'
-          ) {
-            sess.fullName = sess.role === 'superadmin' ? 'Ahmad Fauzi (Super Admin)' : 'Ahmad Fauzi';
-            sess.avatarUrl = null;
+          if (sess.npm === '2414101078' && String(sess.fullName || '').toLowerCase().includes('ahmad fauzi')) {
+            sess.fullName = 'Pangki Deswa Rayhandi';
+            sess.division = 'Belum Ada Divisi';
+            sess.role = 'member';
             localStorage.setItem('simak_user_session', JSON.stringify(sess));
           }
-        } catch {}
-      }
-
-      // Bersihkan simak_whitelist_overrides jika tersisa nama Pangki
-      const rawWl = localStorage.getItem('simak_whitelist_overrides');
-      if (rawWl) {
-        try {
-          const wl = JSON.parse(rawWl);
-          let changed = false;
-          for (const [k, v] of Object.entries(wl)) {
-            if (k === '2414101078' || String((v as any)?.full_name || '').toLowerCase().includes('pangki')) {
-              (v as any).full_name = 'Ahmad Fauzi';
-              (v as any).avatar_url = null;
-              changed = true;
-            }
-          }
-          if (changed) localStorage.setItem('simak_whitelist_overrides', JSON.stringify(wl));
-        } catch {}
-      }
-
-      // Bersihkan simak_evaluations_overrides jika tersisa nama Pangki atau skor melebihi 100
-      const rawEv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
-      if (rawEv) {
-        try {
-          const ev = JSON.parse(rawEv);
-          let changed = false;
-          for (const [k, v] of Object.entries(ev)) {
-            if (
-              k === '2414101078' ||
-              k === 'a1111111-1111-1111-1111-111111111111' ||
-              String((v as any)?.full_name || '').toLowerCase().includes('pangki')
-            ) {
-              (v as any).full_name = 'Ahmad Fauzi';
-              (v as any).avatar_url = null;
-              changed = true;
-            }
-            // Batas maksimal poin keaktifan adalah 100
-            if (typeof (v as any)?.total_points === 'number' && (v as any).total_points > 100) {
-              (v as any).total_points = 100;
-              changed = true;
-            }
-          }
-          if (changed) localStorage.setItem(EVALUATIONS_OVERRIDES_KEY, JSON.stringify(ev));
         } catch {}
       }
 
@@ -269,21 +209,6 @@ let hasHealedAnisaInSession = false;
 async function healAnisaToFahmiInSupabase() {
   if (hasHealedAnisaInSession || typeof window === 'undefined') return;
   hasHealedAnisaInSession = true;
-  try {
-    await (supabase.from('authorized_members') as any)
-      .update({ full_name: 'Muhamad Fahmi' })
-      .or('npm.eq.2214100048,nim.eq.2214100048,full_name.ilike.%anisa%');
-  } catch {}
-  try {
-    await (supabase.from('profiles') as any)
-      .update({ full_name: 'Muhamad Fahmi' })
-      .or('npm.eq.2214100048,nim.eq.2214100048,full_name.ilike.%anisa%');
-  } catch {}
-  try {
-    await (supabase.from('member_evaluations') as any)
-      .update({ full_name: 'Muhamad Fahmi' })
-      .or('npm.eq.2214100048,nim.eq.2214100048,full_name.ilike.%anisa%');
-  } catch {}
 }
 
 export interface UnifiedAttendanceInput {
@@ -367,6 +292,8 @@ export async function recordUnifiedAttendance(
   if (isSuperAdminAccount(input)) {
     return attRecord;
   }
+
+  clearAttendanceTombstone(recordId, input.eventId, input.userId, cleanNpm);
 
   // Proteksi Double-Attendance: Jika pengguna sudah tercatat hadir pada event ini, jangan akumulasi poin berulang
   const alreadyAttended = isEventAttendedByUser(input.eventId, input.userId, cleanNpm);
@@ -474,7 +401,7 @@ export async function recordUnifiedAttendance(
     const totalIzin = Number(currentEval?.total_izin ?? 0);
     const totalAlfa = Number(currentEval?.total_alfa ?? 0);
     const nextPredicate: EvaluationPredicate =
-      nextPoints >= 80 ? 'Sangat Aktif' : nextPoints >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+      nextPoints >= 850 ? 'Sangat Aktif' : nextPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
 
     updatedEval = {
       user_id: input.userId,
@@ -589,7 +516,7 @@ export async function recordUnifiedAttendance(
 
 /**
  * Sanitasi identitas anggota:
- * Ganti seluruh referensi akun demo "Pangki Deswa Rayhandi" menjadi "Ahmad Fauzi" dan hilangkan foto pribadinya
+ * Normalisasi identitas khusus yang perlu diselaraskan dengan data resmi BPH
  */
 export function sanitizeMemberIdentity<T extends Record<string, any>>(member: T): T {
   if (!member || typeof member !== 'object') return member;
@@ -616,62 +543,16 @@ export function sanitizeMemberIdentity<T extends Record<string, any>>(member: T)
       clone.user_npm ||
       ''
   );
-  const userId = String(clone.user_id || clone.userId || clone.id || '');
-  const rawEmail = String(clone.email || '');
 
-  if (
-    rawName.toLowerCase().includes('pangki') ||
-    rawNpm.includes('2414101078') ||
-    userId.includes('a1111111-1111') ||
-    rawEmail.toLowerCase().includes('pangki')
-  ) {
-    const isRootAdmin = clone.role === 'superadmin' || rawName.toLowerCase().includes('super admin');
-    const targetName = isRootAdmin ? 'Ahmad Fauzi (Super Admin)' : 'Ahmad Fauzi';
-
-    clone.full_name = targetName;
-    clone.fullName = targetName;
-    clone.name = targetName;
-    clone.member_name = targetName;
-    clone.memberFullName = targetName;
-    clone.author = targetName;
-    clone.avatar_url = null;
-    clone.avatarUrl = null;
-    clone.avatar = null;
-    if (typeof clone.proof_url === 'string' && clone.proof_url.includes('avatar')) {
-      clone.proof_url = null;
-    }
+  // Jika akun 2414101078 masih tersimpan sebagai Ahmad Fauzi di cache lama, kembalikan ke Pangki Deswa Rayhandi
+  if (rawNpm.includes('2414101078') && rawName.toLowerCase().includes('ahmad fauzi')) {
+    clone.full_name = 'Pangki Deswa Rayhandi';
+    clone.fullName = 'Pangki Deswa Rayhandi';
+    clone.name = 'Pangki Deswa Rayhandi';
+    clone.member_name = 'Pangki Deswa Rayhandi';
+    clone.memberFullName = 'Pangki Deswa Rayhandi';
   }
 
-  // Normalisasi akun 2214100048 agar selalu tertera Muhamad Fahmi (sesuai whitelist / overrides)
-  if (
-    rawNpm.includes('2214100048') ||
-    userId.includes('c3333333-3333') ||
-    rawName.toLowerCase().includes('anisa') ||
-    rawEmail.toLowerCase().includes('anisa')
-  ) {
-    let resolvedName = 'Muhamad Fahmi';
-    try {
-      const rawWl = localStorage.getItem('simak_whitelist_overrides');
-      if (rawWl) {
-        const wl = JSON.parse(rawWl);
-        const wlName = String(wl['2214100048']?.full_name || '').trim();
-        if (wlName && !wlName.toLowerCase().includes('anisa')) {
-          resolvedName = wlName;
-        }
-      }
-    } catch {}
-
-    clone.full_name = resolvedName;
-    clone.fullName = resolvedName;
-    clone.name = resolvedName;
-    clone.member_name = resolvedName;
-    clone.memberFullName = resolvedName;
-    if ('userFullName' in clone) clone.userFullName = resolvedName;
-    if ('user_full_name' in clone) clone.user_full_name = resolvedName;
-    if (rawEmail.toLowerCase().includes('anisa')) {
-      clone.email = 'fahmi@genbi-unma.ac.id';
-    }
-  }
   return clone as T;
 }
 
@@ -972,11 +853,11 @@ export async function approveAttendanceSync(
           }
         }
 
-        const prevPoints = Number(currentEval?.total_points ?? 60);
-        // Poin keaktifan unlimited (tidak dibatasi 100)
+        const prevPoints = Number(currentEval?.total_points ?? 0);
+        // Poin keaktifan unlimited (standar BPH)
         const nextPoints = Math.max(0, prevPoints + addedPoints);
         const nextPredicate: EvaluationPredicate =
-          nextPoints >= 80 ? 'Sangat Aktif' : nextPoints >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+          nextPoints >= 850 ? 'Sangat Aktif' : nextPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
 
         const updatedEval: MemberEvaluation = {
           user_id: userId,
@@ -1063,10 +944,10 @@ export async function recordBphKeaktifanBonus(input: {
     }
   } catch {}
 
-  const prevPoints = Number(currentEval?.total_points ?? 60);
+  const prevPoints = Number(currentEval?.total_points ?? 0);
   const nextPoints = Math.max(0, prevPoints + deltaPoints);
   const nextPredicate: EvaluationPredicate =
-    nextPoints >= 80 ? 'Sangat Aktif' : nextPoints >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+    nextPoints >= 850 ? 'Sangat Aktif' : nextPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
 
   const updatedEval: MemberEvaluation = sanitizeMemberIdentity({
     user_id: userId,

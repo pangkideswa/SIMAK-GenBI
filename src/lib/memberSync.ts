@@ -9,6 +9,10 @@ export interface MemberSyncPayload {
   division: Division | string;
   role: Role;
   jabatan?: string;
+  study_program?: string;
+  semester?: number;
+  gender?: 'L' | 'P';
+  penerimaan?: number;
 }
 
 const WHITELIST_OVERRIDES_KEY = 'simak_whitelist_overrides';
@@ -46,6 +50,18 @@ export async function syncMemberUpdate(payload: MemberSyncPayload): Promise<{
   };
   if (payload.jabatan) {
     updateData.jabatan = payload.jabatan.trim();
+  }
+  if (payload.study_program !== undefined) {
+    updateData.study_program = payload.study_program.trim();
+  }
+  if (payload.semester !== undefined) {
+    updateData.semester = Number(payload.semester);
+  }
+  if (payload.gender !== undefined) {
+    updateData.gender = payload.gender;
+  }
+  if (payload.penerimaan !== undefined) {
+    updateData.penerimaan = Number(payload.penerimaan);
   }
 
   // 1. Simpan ke Local Whitelist Overrides
@@ -160,9 +176,12 @@ export async function syncMemberUpdate(payload: MemberSyncPayload): Promise<{
     division: payload.division,
     role: payload.role,
   };
-  const dbDataWithJabatan: Record<string, any> = payload.jabatan
-    ? { ...baseDbData, jabatan: payload.jabatan.trim() }
-    : baseDbData;
+  const dbDataWithJabatan: Record<string, any> = { ...baseDbData };
+  if (payload.jabatan) dbDataWithJabatan.jabatan = payload.jabatan.trim();
+  if (payload.study_program !== undefined) dbDataWithJabatan.study_program = payload.study_program.trim();
+  if (payload.semester !== undefined) dbDataWithJabatan.semester = Number(payload.semester);
+  if (payload.gender !== undefined) dbDataWithJabatan.gender = payload.gender;
+  if (payload.penerimaan !== undefined) dbDataWithJabatan.penerimaan = Number(payload.penerimaan);
 
   const updateTableSafely = async (tableName: string) => {
     const { data: updatedRows, error } = await (supabase.from(tableName) as any)
@@ -170,18 +189,29 @@ export async function syncMemberUpdate(payload: MemberSyncPayload): Promise<{
       .or(`npm.eq.${cleanId},nim.eq.${cleanId}`)
       .select('npm');
 
-    if (error && String(error.message || '').toLowerCase().includes('jabatan')) {
-      // Fallback jika kolom jabatan belum dibuat di skema Supabase
-      const { error: retryErr } = await (supabase.from(tableName) as any)
-        .update(baseDbData)
-        .or(`npm.eq.${cleanId},nim.eq.${cleanId}`);
-      if (retryErr) {
-        console.warn(`Catatan Supabase ${tableName}:`, retryErr.message);
-      }
-      return;
-    }
-
     if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      if (msg.includes('column') || msg.includes('jabatan') || msg.includes('semester') || msg.includes('penerimaan') || msg.includes('gender') || msg.includes('study_program')) {
+        // Fallback bertahap: coba dengan jabatan saja (kolom yang sudah pasti ada), lalu baseDbData
+        const coreWithJabatan = payload.jabatan ? { ...baseDbData, jabatan: payload.jabatan.trim() } : baseDbData;
+        const { data: retryRows, error: retryErr } = await (supabase.from(tableName) as any)
+          .update(coreWithJabatan)
+          .or(`npm.eq.${cleanId},nim.eq.${cleanId}`)
+          .select('npm');
+        if (retryErr) {
+          await (supabase.from(tableName) as any)
+            .update(baseDbData)
+            .or(`npm.eq.${cleanId},nim.eq.${cleanId}`);
+        } else if (tableName === 'authorized_members' && (!retryRows || retryRows.length === 0)) {
+          await (supabase.from('authorized_members') as any).upsert({
+            npm: cleanId,
+            nim: payload.nim || cleanId,
+            ...coreWithJabatan,
+            is_claimed: true,
+          });
+        }
+        return;
+      }
       console.warn(`Catatan Supabase ${tableName}:`, error.message);
       return;
     }
@@ -194,11 +224,12 @@ export async function syncMemberUpdate(payload: MemberSyncPayload): Promise<{
         ...dbDataWithJabatan,
         is_claimed: true,
       });
-      if (upsertErr && String(upsertErr.message || '').toLowerCase().includes('jabatan')) {
+      if (upsertErr) {
+        const coreWithJabatan = payload.jabatan ? { ...baseDbData, jabatan: payload.jabatan.trim() } : baseDbData;
         await (supabase.from('authorized_members') as any).upsert({
           npm: cleanId,
           nim: payload.nim || cleanId,
-          ...baseDbData,
+          ...coreWithJabatan,
           is_claimed: true,
         });
       }

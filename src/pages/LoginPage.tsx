@@ -230,20 +230,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           id: '00000000-0000-0000-0000-000000000001',
           npm: 'SUPERADMIN',
           nim: 'SUPERADMIN',
-          fullName: 'Ahmad Fauzi (Super Admin)',
+          fullName: 'Super Admin',
           division: 'BPH',
           role: 'superadmin',
         });
       }, 150);
     } else if (demoRole === 'admin') {
-      setIdentifier('2414101078');
+      setIdentifier('2405101088');
       setPin('genbi123');
       setTimeout(() => {
         onLoginSuccess({
           id: 'a1111111-1111-1111-1111-111111111111',
-          npm: '2414101078',
-          nim: '2414101078',
-          fullName: 'Ahmad Fauzi',
+          npm: '2405101088',
+          nim: '2405101088',
+          fullName: 'Muhamad Agung Aprizal',
           division: 'BPH',
           role: 'admin',
         });
@@ -262,7 +262,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         });
       }, 150);
     } else {
-      setIdentifier('2214100048');
+      setIdentifier('2414101058');
       setPin('genbi123');
       setTimeout(() => {
         let localOverrides: Record<string, any> = {};
@@ -270,14 +270,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           const raw = localStorage.getItem('simak_whitelist_overrides');
           if (raw) localOverrides = JSON.parse(raw);
         } catch {}
-        const ov = localOverrides['2214100048'];
+        const ov = localOverrides['2414101058'];
         onLoginSuccess(
           sanitizeMemberIdentity({
             id: 'c3333333-3333-3333-3333-333333333333',
-            npm: '2214100048',
-            nim: '2214100048',
+            npm: '2414101058',
+            nim: '2414101058',
             fullName: ov?.full_name || 'Muhamad Fahmi',
-            division: ov?.division || 'Publikasi dan Sosialisasi',
+            division: ov?.division || 'Belum Ada Divisi',
             role: ov?.role || 'member',
           })
         );
@@ -328,7 +328,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             id: '00000000-0000-0000-0000-000000000001',
             npm: 'SUPERADMIN',
             nim: 'SUPERADMIN',
-            fullName: 'Ahmad Fauzi (Super Admin)',
+            fullName: 'Super Admin',
             division: 'BPH',
             role: 'superadmin',
           });
@@ -338,11 +338,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
       // Cek apakah akun pengujian default yang diinput
       const isDemoAdmin =
-        (emailToLogin === '2414101078' ||
+        (emailToLogin === '2405101088' ||
           emailToLogin === 'admin@genbi-unma.ac.id') &&
         (pin === 'genbi123' || pin.length >= 6);
       const isDemoKadiv = emailToLogin === '2214100010' && (pin === 'genbi123' || pin.length >= 6);
-      const isDemoMember = emailToLogin === '2214100048' && (pin === 'genbi123' || pin.length >= 6);
+      const isDemoMember = emailToLogin === '2414101058' && (pin === 'genbi123' || pin.length >= 6);
       const matchedSeedMember = DEFAULT_ROSTER_60.find(
         (m) => (m.npm === emailToLogin || m.email.toLowerCase() === emailToLogin.toLowerCase()) && (pin === 'genbi123' || pin.length >= 6)
       );
@@ -369,11 +369,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         if (!resolvedEmail) {
           if (isDemoAdmin || isDemoKadiv || isDemoMember || matchedSeedMember) {
             emailToLogin =
-              emailToLogin === '2414101078'
+              emailToLogin === '2405101088'
                 ? 'admin@genbi-unma.ac.id'
                 : emailToLogin === '2214100010'
                 ? 'deden@genbi-unma.ac.id'
-                : emailToLogin === '2214100048'
+                : emailToLogin === '2414101058'
                 ? 'fahmi@genbi-unma.ac.id'
                 : matchedSeedMember!.email;
           } else {
@@ -406,12 +406,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
         // Fallback cerdas untuk akun demo jika Supabase offline atau belum di-seed
         if (isDemoAdmin) {
-          const ov = localOverrides['2414101078'];
+          const ov = localOverrides['2405101088'];
           onLoginSuccess({
             id: 'a1111111-1111-1111-1111-111111111111',
-            npm: '2414101078',
-            nim: '2414101078',
-            fullName: ov?.full_name || 'Ahmad Fauzi',
+            npm: '2405101088',
+            nim: '2405101088',
+            fullName: ov?.full_name || 'Muhamad Agung Aprizal',
             division: ov?.division || 'BPH',
             role: ov?.role || 'admin',
           });
@@ -428,14 +428,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           });
           return;
         } else if (isDemoMember) {
-          const ov = localOverrides['2214100048'];
+          const ov = localOverrides['2414101058'];
           onLoginSuccess(
             sanitizeMemberIdentity({
               id: 'c3333333-3333-3333-3333-333333333333',
-              npm: '2214100048',
-              nim: '2214100048',
+              npm: '2414101058',
+              nim: '2414101058',
               fullName: ov?.full_name || 'Muhamad Fahmi',
-              division: ov?.division || 'Publikasi dan Sosialisasi',
+              division: ov?.division || 'Belum Ada Divisi',
               role: ov?.role || 'member',
             })
           );
@@ -847,7 +847,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                       🛡️ BPH
                     </span>
                     <span className={`text-[9px] block ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Ahmad Fauzi
+                      Muhamad Agung A.
                     </span>
                   </button>
                   <button
@@ -959,7 +959,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     <div>
                       <p className="font-bold text-emerald-950">{fullName}</p>
                       <p className="text-[11px] text-emerald-700">
-                        {regRole === 'kadiv' ? '⭐ Kepala Divisi' : regRole === 'admin' ? '🛡️ BPH' : 'Anggota'} • Divisi {regDivision}
+                        {regRole === 'kadiv' ? '⭐ Kepala Divisi' : regRole === 'admin' ? '🛡️ BPH' : 'Anggota'} • {regDivision}
                       </p>
                     </div>
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />

@@ -85,6 +85,10 @@ interface MemberUser {
   division: Division | string;
   role: Role;
   jabatan?: string;
+  study_program?: string;
+  semester?: number;
+  gender?: 'L' | 'P';
+  penerimaan?: number;
   isClaimed?: boolean;
   email?: string;
   source: 'database' | 'whitelist' | 'override';
@@ -97,6 +101,10 @@ const DEFAULT_MEMBERS_ROSTER: MemberUser[] = DEFAULT_ROSTER_60.map((m) => ({
   division: m.division,
   role: m.role,
   jabatan: m.jabatan,
+  study_program: m.study_program,
+  semester: m.semester,
+  gender: m.gender,
+  penerimaan: m.penerimaan,
   isClaimed: m.is_claimed,
   email: m.email,
   source: 'whitelist',
@@ -136,6 +144,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   const [editDivision, setEditDivision] = useState<string>('Publikasi dan Sosialisasi');
   const [editRole, setEditRole] = useState<Role>('member');
   const [editJabatan, setEditJabatan] = useState('Anggota');
+  const [editStudyProgram, setEditStudyProgram] = useState('');
+  const [editSemester, setEditSemester] = useState<number>(5);
+  const [editGender, setEditGender] = useState<'L' | 'P'>('L');
+  const [editPenerimaan, setEditPenerimaan] = useState<number>(1);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // State Simulator Multi-Role
@@ -160,7 +172,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   const [pointSettings, setPointSettings] = useState<PointSettings>(() => getPointSettings());
   const [showAdjustPointsModal, setShowAdjustPointsModal] = useState(false);
   const [adjustTargetMember, setAdjustTargetMember] = useState<MemberUser | null>(null);
-  const [adjustTargetPoints, setAdjustTargetPoints] = useState<number>(60);
+  const [adjustTargetPoints, setAdjustTargetPoints] = useState<number>(500);
   const [adjustReason, setAdjustReason] = useState<string>('Penyesuaian poin oleh Super Admin');
   const [isSavingAdjustPoints, setIsSavingAdjustPoints] = useState(false);
 
@@ -237,25 +249,58 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
         });
       }
 
+      const LEGACY_DUMMY_NPMS = new Set([
+        '2214100010',
+        '2214100025',
+        '2214100033',
+        '2214100048',
+        '2214100052',
+        '2214100067',
+      ]);
+      let deletedNpms = new Set<string>();
+      try {
+        const rawDel = localStorage.getItem('simak_deleted_members');
+        if (rawDel) deletedNpms = new Set(JSON.parse(rawDel));
+      } catch {}
+
       // Ambil authorized_members
       try {
         const { data: authData } = await (supabase.from('authorized_members') as any).select('*');
         if (authData && authData.length > 0) {
           for (const item of authData) {
             const cleanId = normalizeStudentId(item.npm || item.nim);
-            if (!cleanId) continue;
-            const ov = overrides[cleanId];
+            if (!cleanId || LEGACY_DUMMY_NPMS.has(cleanId) || deletedNpms.has(cleanId)) continue;
+            const existing = combinedMap.get(cleanId);
+            // Cloud authorized_members menang atas cache lokal lama agar sinkron lintas perangkat
             combinedMap.set(cleanId, {
               npm: cleanId,
               nim: cleanId,
-              fullName: ov?.full_name || item.full_name || 'Anggota GenBI',
-              division: (ov?.division || item.division || 'Publikasi dan Sosialisasi'),
-              role: (ov?.role || item.role || 'member') as Role,
-              jabatan: ov?.jabatan || (item as any)?.jabatan || resolveUserJabatan(item),
+              fullName: item.full_name || existing?.fullName || 'Anggota GenBI',
+              division: item.division || existing?.division || 'Belum Ada Divisi',
+              role: (item.role || existing?.role || 'member') as Role,
+              jabatan: (item as any)?.jabatan || existing?.jabatan || resolveUserJabatan(item),
+              study_program: (item as any)?.study_program || existing?.study_program,
+              semester: (item as any)?.semester ?? existing?.semester,
+              gender: (item as any)?.gender || existing?.gender,
+              penerimaan: (item as any)?.penerimaan ?? existing?.penerimaan,
               isClaimed: Boolean(item.is_claimed),
-              source: ov ? 'override' : 'database',
+              source: 'database',
             });
+            overrides[cleanId] = {
+              ...(overrides[cleanId] || {}),
+              full_name: item.full_name || overrides[cleanId]?.full_name,
+              division: item.division || overrides[cleanId]?.division,
+              role: item.role || overrides[cleanId]?.role,
+              ...((item as any)?.jabatan ? { jabatan: (item as any).jabatan } : {}),
+              ...((item as any)?.study_program ? { study_program: (item as any).study_program } : {}),
+              ...((item as any)?.semester ? { semester: (item as any).semester } : {}),
+              ...((item as any)?.gender ? { gender: (item as any).gender } : {}),
+              ...((item as any)?.penerimaan ? { penerimaan: (item as any).penerimaan } : {}),
+            };
           }
+          try {
+            localStorage.setItem('simak_whitelist_overrides', JSON.stringify(overrides));
+          } catch {}
         }
       } catch {}
 
@@ -266,18 +311,22 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
           for (const p of profData) {
             const cleanId = normalizeStudentId(p.npm || p.nim);
             if (!cleanId) continue;
-            const ov = overrides[cleanId];
             const existing = combinedMap.get(cleanId);
+            if (!existing) continue;
             combinedMap.set(cleanId, {
               npm: cleanId,
               nim: cleanId,
-              fullName: ov?.full_name || p.full_name || existing?.fullName || 'Pengguna GenBI',
-              division: (ov?.division || p.division || existing?.division || 'Publikasi dan Sosialisasi'),
-              role: (ov?.role || p.role || existing?.role || 'member') as Role,
-              jabatan: ov?.jabatan || (p as any)?.jabatan || existing?.jabatan || resolveUserJabatan(p),
+              fullName: existing.fullName || p.full_name || 'Pengguna GenBI',
+              division: existing.division || p.division || 'Belum Ada Divisi',
+              role: (existing.role || p.role || 'member') as Role,
+              jabatan: existing.jabatan || (p as any)?.jabatan || resolveUserJabatan(p),
+              study_program: existing.study_program || (p as any)?.study_program,
+              semester: existing.semester ?? (p as any)?.semester,
+              gender: existing.gender || (p as any)?.gender,
+              penerimaan: existing.penerimaan ?? (p as any)?.penerimaan,
               isClaimed: true,
-              email: p.email || existing?.email,
-              source: ov ? 'override' : 'database',
+              email: p.email || existing.email,
+              source: existing.source || 'database',
             });
           }
         }
@@ -444,6 +493,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     setEditDivision(m.division);
     setEditRole(m.role);
     setEditJabatan(m.jabatan || resolveUserJabatan(m));
+    setEditStudyProgram(m.study_program || '');
+    setEditSemester(Number(m.semester || 5));
+    setEditGender((m.gender as 'L' | 'P') || 'L');
+    setEditPenerimaan(Number(m.penerimaan || 1));
   };
 
   // Simpan Perubahan Hak Akses / Role & Jabatan
@@ -468,6 +521,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                 division: editDivision,
                 role: editRole,
                 jabatan: editJabatan,
+                study_program: editStudyProgram.trim() || undefined,
+                semester: Number(editSemester),
+                gender: editGender,
+                penerimaan: Number(editPenerimaan),
                 source: 'override',
               }
             : m
@@ -482,6 +539,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
         division: editDivision,
         role: editRole,
         jabatan: editJabatan,
+        study_program: editStudyProgram.trim() || undefined,
+        semester: Number(editSemester),
+        gender: editGender,
+        penerimaan: Number(editPenerimaan),
       });
 
       recordAuditLog({
@@ -498,6 +559,52 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
       showToast(err.message || 'Gagal menyimpan perubahan hak akses.', 'error');
     } finally {
       setIsSavingEdit(false);
+    }
+  };
+
+  // Hapus User dari Daftar SK Whitelist & Sinkronisasi ke BPH
+  const handleDeleteMember = async (m: MemberUser) => {
+    const cleanId = normalizeStudentId(m.npm || m.nim);
+    if (!cleanId) return;
+    if (!confirm(`Yakin ingin menghapus ${m.fullName} (${cleanId}) dari sistem & daftar SK Whitelist?`)) return;
+
+    setMembers((prev) => prev.filter((item) => normalizeStudentId(item.npm || item.nim) !== cleanId));
+
+    try {
+      const rawWl = localStorage.getItem('simak_whitelist_overrides');
+      if (rawWl) {
+        const wl = JSON.parse(rawWl);
+        delete wl[cleanId];
+        localStorage.setItem('simak_whitelist_overrides', JSON.stringify(wl));
+      }
+    } catch {}
+
+    try {
+      const rawDel = localStorage.getItem('simak_deleted_members');
+      const delList: string[] = rawDel ? JSON.parse(rawDel) : [];
+      if (!delList.includes(cleanId)) {
+        delList.push(cleanId);
+        localStorage.setItem('simak_deleted_members', JSON.stringify(delList));
+      }
+    } catch {}
+
+    try {
+      const { error } = await (supabase.from('authorized_members') as any)
+        .delete()
+        .or(`npm.eq.${cleanId},nim.eq.${cleanId}`);
+      if (error) {
+        console.warn('Delete Supabase RLS/error:', error.message);
+      }
+      recordAuditLog({
+        actorName: 'Super Admin',
+        actorRole: 'Super Admin',
+        actionType: 'ROLE_CHANGE',
+        target: `${cleanId} (${m.fullName})`,
+        description: `Menghapus data anggota "${m.fullName}" (${cleanId}) dari sistem & SK Whitelist.`,
+      });
+      showToast(`Anggota ${m.fullName} (${cleanId}) berhasil dihapus dari sistem.`, 'info');
+    } catch (err: any) {
+      showToast('Dihapus dari daftar lokal. Database: ' + (err?.message || 'gagal'), 'warning');
     }
   };
 
@@ -686,7 +793,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
           system: 'SIMAK GENBI UNMA',
           version: '2.0.0',
           backupDate: new Date().toISOString(),
-          author: 'Ahmad Fauzi (Super Admin)',
+          author: 'Super Admin',
         },
         database: {
           authorized_members: authMembers,
@@ -866,12 +973,12 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     );
   };
 
-  // User session untuk BPH Panel Operasional (menggunakan akun personal resmi BPH Ahmad Fauzi)
+  // User session untuk BPH Panel Operasional (menggunakan akun resmi Ketua Umum BPH Muhamad Agung Aprizal)
   const superAdminBphUser = {
     id: 'a1111111-1111-1111-1111-111111111111',
-    npm: '2414101078',
-    nim: '2414101078',
-    fullName: 'Ahmad Fauzi',
+    npm: '2405101088',
+    nim: '2405101088',
+    fullName: 'Muhamad Agung Aprizal',
     division: 'BPH' as Division,
     role: 'admin' as Role,
     email: 'admin@genbi-unma.ac.id',
@@ -880,9 +987,9 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   // User session untuk Simulator Multi-Role
   const simulatedUser = {
     id: `simulasi-${simulatedRole}-${simulatedDivision.replace(/\s+/g, '_').toLowerCase()}`,
-    npm: simulatedRole === 'kadiv' ? '2214100010' : '2214100048',
-    nim: simulatedRole === 'kadiv' ? '2214100010' : '2214100048',
-    fullName: `Ahmad Fauzi (Simulasi ${simulatedRole === 'kadiv' ? 'Kepala Divisi' : 'Anggota'})`,
+    npm: simulatedRole === 'kadiv' ? '2414101058' : '2323101002',
+    nim: simulatedRole === 'kadiv' ? '2414101058' : '2323101002',
+    fullName: `Simulasi ${simulatedRole === 'kadiv' ? 'Kepala Divisi' : 'Anggota'}`,
     division: simulatedDivision,
     role: simulatedRole,
   };
@@ -940,7 +1047,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                 </span>
               </div>
               <p className="text-[9px] sm:text-[11px] text-slate-400 font-medium truncate max-w-full">
-                Pusat Kontrol Tertinggi Sistem & Pengembang Tunggal &bull; Ahmad Fauzi
+                Pusat Kontrol Tertinggi Sistem & Manajemen Terpusat SIMAK GENBI
               </p>
             </div>
           </div>
@@ -1158,6 +1265,13 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                         </td>
                         <td className="py-3 px-4 font-bold text-white">
                           <span>{m.fullName}</span>
+                          {(m.study_program || m.semester || m.penerimaan) && (
+                            <div className="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] font-medium text-slate-400">
+                              {m.study_program && <span>{m.study_program}</span>}
+                              {m.semester && <span className="px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-300">Sem {m.semester}</span>}
+                              {m.penerimaan && <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300">Pen. {m.penerimaan}</span>}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-slate-300">{m.division}</td>
                         <td className="py-3 px-4 text-center">
@@ -1208,6 +1322,13 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                               <Award className="w-3 h-3 text-amber-400" />
                               <span>Poin</span>
                             </button>
+                            <button
+                              onClick={() => handleDeleteMember(m)}
+                              className="p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800/50 transition flex items-center justify-center cursor-pointer shadow-xs active:scale-95"
+                              title="Hapus Pengguna dari SK & Sistem"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1232,13 +1353,23 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                       <h4 className="font-extrabold text-white text-sm leading-snug">
                         {m.fullName}
                       </h4>
-                      <div className="flex items-center gap-2 mt-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         <span className="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 font-mono text-[11px]">
                           {m.npm}
                         </span>
                         <span className="text-[11px] text-slate-400 font-medium truncate">
                           {m.division}
                         </span>
+                        {m.semester && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 text-[10px] font-bold">
+                            Sem {m.semester}
+                          </span>
+                        )}
+                        {m.penerimaan && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-bold">
+                            Pen. {m.penerimaan}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div>
@@ -1289,6 +1420,13 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                       >
                         <Award className="w-3 h-3 text-amber-400" />
                         <span>Poin</span>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteMember(m)}
+                        className="p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800/50 transition flex items-center justify-center cursor-pointer shadow-md active:scale-95"
+                        title="Hapus Pengguna"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1871,7 +2009,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
           <MubesAwardsManager
             currentUser={{
               id: 'super-admin-root',
-              fullName: 'Ahmad Fauzi (Super Admin)',
+              fullName: 'Super Admin',
               role: 'superadmin',
               npm: '2414101078',
             }}
@@ -2108,6 +2246,53 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   <option value="kadiv">Kepala Divisi (Kadiv - Akses Rekap & Verifikasi Divisi)</option>
                   <option value="member">👤 Anggota (Akses Presensi & Kartu Anggota)</option>
                 </select>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="col-span-2 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Program Studi</label>
+                  <input
+                    type="text"
+                    value={editStudyProgram}
+                    onChange={(e) => setEditStudyProgram(e.target.value)}
+                    placeholder="cth: Informatika"
+                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Semester</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={14}
+                    value={editSemester}
+                    onChange={(e) => setEditSemester(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">L / P</label>
+                  <select
+                    value={editGender}
+                    onChange={(e) => setEditGender(e.target.value as 'L' | 'P')}
+                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
+                  >
+                    <option value="L">L</option>
+                    <option value="P">P</option>
+                  </select>
+                </div>
+                <div className="col-span-2 sm:col-span-4 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Penerimaan Ke-</label>
+                  <select
+                    value={editPenerimaan}
+                    onChange={(e) => setEditPenerimaan(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
+                  >
+                    <option value={1}>Penerimaan 1 (Batch 1)</option>
+                    <option value={2}>Penerimaan 2 (Batch 2)</option>
+                    <option value={3}>Penerimaan 3 (Batch 3)</option>
+                  </select>
+                </div>
               </div>
 
               <div className="p-3 rounded-2xl bg-blue-950/40 border border-blue-800/40 text-[11px] text-blue-200">

@@ -59,7 +59,7 @@ import {
   sendWebNotification,
   checkUpcomingAgendaReminders,
 } from '../lib/notificationService';
-import { filterDeletedAttendances, filterDeletedEvents } from '../lib/eventSync';
+import { filterDeletedAttendances, filterDeletedEvents, syncTombstonesFromCloud } from '../lib/eventSync';
 import { fetchEventsCloud, fetchEvaluationsCloud, initMeshSync } from '../lib/meshSync';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../lib/rateLimiter';
 import {
@@ -101,7 +101,7 @@ interface DashboardPageProps {
 interface AttendanceRecord {
   id: string;
   event_id: string;
-  status: 'hadir' | 'izin' | 'alfa' | 'delegasi';
+  status: 'hadir' | 'izin' | 'sakit' | 'alfa' | 'delegasi';
   proof_url: string | null;
   verified: boolean;
   scanned_at: string;
@@ -111,65 +111,104 @@ interface AttendanceRecord {
   event_category?: string;
 }
 
-// Data percontohan realistis menggunakan UUID valid agar tersimpan permanen di PostgreSQL Supabase
+const LEGACY_DUMMY_EVENT_IDS = new Set([
+  'e1111111-1111-1111-1111-111111111111',
+  'e2222222-2222-2222-2222-222222222222',
+  'e3333333-3333-3333-3333-333333333333',
+  'e4444444-4444-4444-4444-444444444444',
+]);
+
+const normalizeBphEvent = (ev: any): any => {
+  if (ev?.id === 'evt-genpeka-2026') {
+    return {
+      ...ev,
+      title: 'Genpeka Vol 2 Tajur',
+      points: Number(ev.points) < 50 ? 100 : Number(ev.points || 100),
+      location_name: ev.location_name || 'Desa Tajur',
+    };
+  }
+  return ev;
+};
+
+// Data agenda resmi GenBI UNMA (Standar BPH Excel: 100 Poin per kegiatan)
 const DEFAULT_SAMPLE_EVENTS: EventType[] = [
   {
-    id: 'e1111111-1111-1111-1111-111111111111',
-    title: 'Sosialisasi Cinta Bangga Paham (CBP) Rupiah ke SMA Majalengka',
+    id: 'evt-genpeka-2026',
+    title: 'Genpeka Vol 2 Tajur',
     category: 'Proker',
-    event_date: new Date(Date.now() + 86400000 * 2).toISOString(),
-    points: 15,
-    qr_token: 'CBP-UNMA-2026',
+    event_date: '2026-11-22T08:00:00.000Z',
+    points: 100,
+    qr_token: 'GENPEKA-VOL2-TAJUR',
     is_active: true,
     require_location: false,
     target_lat: -6.8362,
     target_lng: 108.2275,
     radius_meters: 250,
+    location_name: 'Desa Tajur',
     created_by: null,
     created_at: new Date().toISOString(),
   },
   {
-    id: 'e2222222-2222-2222-2222-222222222222',
-    title: 'Leadership Camp & Penguatan Kapasitas Generasi Baru Indonesia Cirebon',
+    id: 'evt-mubes-2026',
+    title: 'MUBES (Musyawarah Besar GenBI UNMA)',
     category: 'Wajib',
-    event_date: new Date(Date.now() + 86400000 * 5).toISOString(),
-    points: 25,
-    qr_token: 'LC-GENBI-2026',
-    is_active: true,
-    require_location: true,
-    target_lat: -6.8362,
-    target_lng: 108.2275,
-    radius_meters: 300,
-    created_by: null,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'e3333333-3333-3333-3333-333333333333',
-    title: 'Rapat Pleno & Evaluasi Bulanan Divisi GenBI UNMA',
-    category: 'Rutin',
-    event_date: new Date(Date.now() + 86400000 * 8).toISOString(),
-    points: 10,
-    qr_token: 'PLENO-FEB-2026',
+    event_date: '2026-11-26T08:00:00.000Z',
+    points: 100,
+    qr_token: 'MUBES-GENBI-2026',
     is_active: true,
     require_location: false,
     target_lat: -6.8362,
     target_lng: 108.2275,
     radius_meters: 250,
+    location_name: 'Universitas Majalengka',
     created_by: null,
     created_at: new Date().toISOString(),
   },
   {
-    id: 'e4444444-4444-4444-4444-444444444444',
-    title: 'Penugasan Delegasi Bank Indonesia (Wilayah 9 & 10 Ciayumajakuning)',
+    id: 'evt-del-bnsp-2026',
+    title: 'Delegasi Sertifikasi BNSP',
     category: 'Wajib',
-    event_date: new Date(Date.now() + 86400000 * 12).toISOString(),
-    points: 30,
-    qr_token: 'DELEGASI-BI-2026',
+    event_date: '2026-08-15T08:00:00.000Z',
+    points: 100,
+    qr_token: 'DELEGASI-BNSP-2026',
     is_active: true,
     require_location: false,
     target_lat: -6.7063,
     target_lng: 108.557,
     radius_meters: 50000,
+    location_name: 'KPw BI Cirebon',
+    created_by: null,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'evt-del-hiv-2026',
+    title: 'Delegasi Talkshow HIV/AIDS',
+    category: 'Wajib',
+    event_date: '2026-09-20T08:00:00.000Z',
+    points: 100,
+    qr_token: 'DELEGASI-HIV-2026',
+    is_active: true,
+    require_location: false,
+    target_lat: -6.8362,
+    target_lng: 108.2275,
+    radius_meters: 50000,
+    location_name: 'Majalengka / Eksternal',
+    created_by: null,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'evt-del-tot-2026',
+    title: 'Delegasi Training of Trainer (TOT)',
+    category: 'Wajib',
+    event_date: '2026-10-10T08:00:00.000Z',
+    points: 100,
+    qr_token: 'DELEGASI-TOT-2026',
+    is_active: true,
+    require_location: false,
+    target_lat: -6.7063,
+    target_lng: 108.557,
+    radius_meters: 50000,
+    location_name: 'KPw BI Cirebon',
     created_by: null,
     created_at: new Date().toISOString(),
   },
@@ -209,7 +248,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onLogout,
   onSwitchToAdminView,
 }) => {
-  const currentNpm = user.npm || user.nim || '-';
+  const rawCurrentNpm = user.npm || user.nim || '-';
+  const currentNpm =
+    user.id === 'a1111111-1111-1111-1111-111111111111'
+      ? '2405101088'
+      : user.id === 'c3333333-3333-3333-3333-333333333333' || rawCurrentNpm === '2214100048'
+      ? '2414101058'
+      : rawCurrentNpm;
 
   // Profil asli tersinkronisasi murni dari database
   const [profile, setProfile] = useState<{
@@ -222,19 +267,29 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     jabatan?: string | null;
     phone?: string | null;
     studyProgram?: string | null;
+    semester?: number | null;
+    penerimaan?: number | null;
     bio?: string | null;
     avatarUrl?: string | null;
   }>({
     id: user.id,
     npm: currentNpm,
     nim: currentNpm,
-    fullName: (user.fullName?.toLowerCase().includes('pangki') || currentNpm === '2414101078') ? 'Ahmad Fauzi' : user.fullName,
-    division: user.division,
-    role: user.role,
+    fullName: user.id === 'a1111111-1111-1111-1111-111111111111' || currentNpm === '2405101088' ? 'Muhamad Agung Aprizal' : currentNpm === '2414101078' ? 'Pangki Deswa Rayhandi' : user.fullName,
+    division: user.id === 'a1111111-1111-1111-1111-111111111111' ? 'BPH' : user.division,
+    role: user.id === 'a1111111-1111-1111-1111-111111111111' ? 'admin' : user.role,
     jabatan: (() => {
       const cleanId = normalizeStudentId(currentNpm);
       const seedMatch = DEFAULT_ROSTER_60.find((m) => m.npm === cleanId);
       return seedMatch?.jabatan || resolveUserJabatan({ role: user.role, division: user.division });
+    })(),
+    semester: (() => {
+      const cleanId = normalizeStudentId(currentNpm);
+      return DEFAULT_ROSTER_60.find((m) => m.npm === cleanId)?.semester ?? null;
+    })(),
+    penerimaan: (() => {
+      const cleanId = normalizeStudentId(currentNpm);
+      return DEFAULT_ROSTER_60.find((m) => m.npm === cleanId)?.penerimaan ?? null;
     })(),
     phone: (() => {
       try {
@@ -514,6 +569,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Form Izin State
   const [selectedEventId, setSelectedEventId] = useState('');
+  const [jenisIzin, setJenisIzin] = useState<'izin' | 'sakit'>('izin');
   const [alasanIzin, setAlasanIzin] = useState('Sakit dengan Surat Keterangan Dokter');
   const [proofUrl, setProofUrl] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -803,8 +859,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         defaultProdi = localExtra?.study_program || 'Sistem Informasi';
         defaultBio = localExtra?.bio || 'Kepala Divisi Publikasi dan Sosialisasi GenBI UNMA';
         defaultPhone = localExtra?.phone || '082345678901';
-      } else if (user.nim === '2214100048') {
-        defaultProdi = localExtra?.study_program || 'Manajemen';
+      } else if (user.nim === '2414101058') {
+        defaultProdi = localExtra?.study_program || 'Informatika';
         defaultBio = localExtra?.bio || 'Penerima Beasiswa Bank Indonesia Komisariat UNMA';
         defaultPhone = localExtra?.phone || '083456789012';
       }
@@ -870,16 +926,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const finalBio = p?.bio || localExtra?.bio || null;
       let finalFullName = ov?.full_name || p?.full_name || localExtra?.full_name || user.fullName;
       let finalAvatar = effectiveAvatar;
-      if (
-        cleanId === '2414101078' ||
-        finalFullName.toLowerCase().includes('pangki') ||
-        user.id === 'a1111111-1111-1111-1111-111111111111'
-      ) {
-        finalFullName = 'Ahmad Fauzi';
-        finalAvatar = null;
+      if (cleanId === '2405101088' || user.id === 'a1111111-1111-1111-1111-111111111111') {
+        finalFullName = 'Muhamad Agung Aprizal';
+      } else if (cleanId === '2414101078') {
+        finalFullName = 'Pangki Deswa Rayhandi';
       } else if (
-        cleanId === '2214100048' ||
-        finalFullName.toLowerCase().includes('anisa') ||
+        cleanId === '2414101058' ||
         user.id === 'c3333333-3333-3333-3333-333333333333'
       ) {
         finalFullName = 'Muhamad Fahmi';
@@ -894,17 +946,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         seedMatch?.jabatan ||
         resolveUserJabatan({ role: finalRole, division: finalDivision });
 
+      const isKetuaAuth = user.id === 'a1111111-1111-1111-1111-111111111111';
+      const isFahmiAuth = user.id === 'c3333333-3333-3333-3333-333333333333' || studentId === '2214100048';
+      const effectiveStudentId = isKetuaAuth ? '2405101088' : isFahmiAuth ? '2414101058' : studentId;
+      const effectiveSeed = DEFAULT_ROSTER_60.find((m) => m.npm === effectiveStudentId);
+      const fahmiOverride = overrides['2414101058'];
       setProfile({
         id: p?.id || user.id,
-        npm: studentId,
-        nim: studentId,
-        fullName: finalFullName,
-        division: finalDivision,
-        role: finalRole,
-        jabatan: finalJabatan,
+        npm: effectiveStudentId,
+        nim: effectiveStudentId,
+        fullName: isKetuaAuth ? 'Muhamad Agung Aprizal' : isFahmiAuth ? 'Muhamad Fahmi' : finalFullName,
+        division: isKetuaAuth ? 'BPH' : isFahmiAuth ? (fahmiOverride?.division || effectiveSeed?.division || 'Belum Ada Divisi') : finalDivision,
+        role: isKetuaAuth ? 'admin' : isFahmiAuth ? (fahmiOverride?.role || effectiveSeed?.role || 'member') : finalRole,
+        jabatan: isKetuaAuth ? 'Ketua Umum' : isFahmiAuth ? (fahmiOverride?.jabatan || effectiveSeed?.jabatan || 'Anggota') : finalJabatan,
         phone: finalPhone,
-        studyProgram: finalProdi,
-        bio: finalBio,
+        studyProgram: isKetuaAuth
+          ? (effectiveSeed?.study_program || 'Manajemen')
+          : isFahmiAuth
+          ? (fahmiOverride?.study_program || effectiveSeed?.study_program || 'Informatika')
+          : (finalProdi || effectiveSeed?.study_program || null),
+        semester: effectiveSeed?.semester ?? null,
+        penerimaan: effectiveSeed?.penerimaan ?? null,
+        bio: isFahmiAuth && finalBio?.includes('Publikasi dan Sosialisasi') ? 'Penerima Beasiswa Bank Indonesia Komisariat UNMA' : finalBio,
         avatarUrl: finalAvatar,
       });
       setEditFullName(finalFullName);
@@ -1049,6 +1112,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       if (rawOv) overrides = JSON.parse(rawOv);
     } catch {}
 
+    // Tarik authorized_members dari Supabase agar editan divisi/jabatan dari Laptop langsung sinkron ke HP
+    try {
+      const { data: authCloud } = await supabase.from('authorized_members').select('*');
+      if (authCloud && authCloud.length > 0) {
+        for (const am of authCloud as any[]) {
+          const cleanId = normalizeStudentId(am.npm || am.nim);
+          if (!cleanId) continue;
+          overrides[cleanId] = {
+            ...(overrides[cleanId] || {}),
+            full_name: am.full_name || overrides[cleanId]?.full_name,
+            division: am.division || overrides[cleanId]?.division,
+            role: am.role || overrides[cleanId]?.role,
+            ...(am.jabatan ? { jabatan: am.jabatan } : {}),
+            ...(am.study_program ? { study_program: am.study_program } : {}),
+            ...(am.semester ? { semester: am.semester } : {}),
+            ...(am.gender ? { gender: am.gender } : {}),
+            ...(am.penerimaan ? { penerimaan: am.penerimaan } : {}),
+          };
+        }
+        try {
+          localStorage.setItem('simak_whitelist_overrides', JSON.stringify(overrides));
+        } catch {}
+      }
+    } catch {}
+
     const applyOverrides = (list: MemberEvaluation[]): MemberEvaluation[] => {
       return list.map((item) => {
         const cleanId = normalizeStudentId(item.npm || item.nim);
@@ -1059,6 +1147,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             full_name: ov.full_name || item.full_name,
             division: ov.division || item.division,
             role: ov.role || item.role,
+            jabatan: ov.jabatan || item.jabatan,
+            study_program: ov.study_program || item.study_program,
+            semester: ov.semester ?? item.semester,
+            gender: ov.gender || item.gender,
+            penerimaan: ov.penerimaan ?? item.penerimaan,
           };
         }
         return item;
@@ -1072,6 +1165,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         .select('*')
         .order('total_points', { ascending: false });
 
+      const officialNpmSet = new Set(DEFAULT_ROSTER_60.map((m) => m.npm));
       const lbMap = new Map<string, any>();
       for (const item of DEFAULT_SAMPLE_LEADERBOARD) {
         const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
@@ -1080,13 +1174,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       if (cloudData && cloudData.length > 0) {
         for (const item of cloudData as any[]) {
           const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
-          if (key) lbMap.set(key, { ...(lbMap.get(key) || {}), ...item });
+          if (key && officialNpmSet.has(key)) {
+            lbMap.set(key, { ...(lbMap.get(key) || {}), ...item });
+          }
         }
       }
       if (data && data.length > 0) {
         for (const item of data as any[]) {
           const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
-          if (key) lbMap.set(key, { ...(lbMap.get(key) || {}), ...item });
+          if (!key || !lbMap.has(key)) continue;
+          const prev = lbMap.get(key)!;
+          lbMap.set(key, {
+            ...prev,
+            total_points: item.total_points ?? prev.total_points,
+            attendance_percentage: item.attendance_percentage ?? prev.attendance_percentage,
+            predicate: item.predicate || prev.predicate,
+            avatar_url: item.avatar_url || prev.avatar_url,
+          });
         }
       }
       const baseList = Array.from(lbMap.values());
@@ -1108,11 +1212,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           .select('id, user_id, event_id, status, verified, scanned_at');
         if (supaAtts && supaAtts.length > 0) {
           for (const sa of supaAtts as any[]) {
+            if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
+            if (
+              String(sa.event_id || '').startsWith('bph-nilai-') &&
+              !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
+              String(sa.scanned_at || '') < '2026-11-29T02:00:00'
+            ) {
+              continue;
+            }
             if (!localAllAtt.some((la) => la.id === sa.id || (la.user_id === sa.user_id && la.event_id === sa.event_id))) {
               localAllAtt.push(sa);
             }
           }
-          localAllAtt = filterDeletedAttendances(localAllAtt);
+          localAllAtt = filterDeletedAttendances(
+        localAllAtt.filter((a: any) => {
+          if (
+            String(a.event_id || '').startsWith('bph-nilai-') &&
+            !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
+            String(a.scanned_at || '') < '2026-11-29T02:00:00'
+          ) {
+            return false;
+          }
+          return true;
+        })
+      );
         }
       } catch {}
 
@@ -1128,7 +1251,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           localAllAtt.push(sa);
         }
       }
-      localAllAtt = filterDeletedAttendances(localAllAtt);
+      localAllAtt = filterDeletedAttendances(
+        localAllAtt.filter((a: any) => {
+          if (
+            String(a.event_id || '').startsWith('bph-nilai-') &&
+            !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
+            String(a.scanned_at || '') < '2026-11-29T02:00:00'
+          ) {
+            return false;
+          }
+          return true;
+        })
+      );
 
       const activeEvList = events.length > 0 ? events : DEFAULT_SAMPLE_EVENTS;
       const eventMap = new Map(activeEvList.map((ev) => [ev.id, ev]));
@@ -1155,7 +1289,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           });
           const bonusAtts = allUserAtts.filter((a) => String(a.event_id || '').startsWith('bph-nilai-'));
 
-          if ((eventAtts.length > 0 || bonusAtts.length > 0) && activeEvList.length > 0) {
+          if (activeEvList.length > 0) {
             const uniqueByEvent = new Map<string, any>();
             for (const a of eventAtts) {
               const matchedEv =
@@ -1164,35 +1298,54 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               const dedupKey = matchedEv?.id || a.event_id;
               if (!uniqueByEvent.has(dedupKey)) uniqueByEvent.set(dedupKey, a);
             }
-            let rHadir = 0;
+            let rSeluruhHadir = 0;
             let rIzin = 0;
+            let rSakit = 0;
+            let rDelegasi = 0;
+            let rKeaktifan = 0;
             let rAlfa = 0;
             let rPoints = 0;
+            const pSettings = getPointSettings();
+            const izinSakitPts = pSettings.izinSakitPoints ?? 30;
             uniqueByEvent.forEach((a) => {
               if (a.status === 'alfa') {
                 rAlfa += 1;
               } else if (a.verified) {
                 if (a.status === 'izin') {
                   rIzin += 1;
-                } else if (a.status === 'hadir' || a.status === 'delegasi') {
-                  rHadir += 1;
+                  rPoints += izinSakitPts;
+                } else if (a.status === 'sakit') {
+                  rSakit += 1;
+                  rPoints += izinSakitPts;
+                } else if (a.status === 'delegasi') {
+                  rDelegasi += 1;
                   const evObj =
                     eventMap.get(a.event_id) ||
                     (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                  const pts = Number(
-                    a.event_points ??
-                      evObj?.points ??
-                      (a.status === 'delegasi' ? getPointSettings().delegasiPoints : getPointSettings().defaultEventPoints)
-                  );
+                  const pts = Number(a.event_points ?? evObj?.points ?? pSettings.delegasiPoints);
+                  rPoints += pts;
+                } else if (a.status === 'hadir') {
+                  rSeluruhHadir += 1;
+                  const evObj =
+                    eventMap.get(a.event_id) ||
+                    (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
+                  const pts = Number(a.event_points ?? evObj?.points ?? pSettings.defaultEventPoints);
                   rPoints += pts;
                 }
               }
             });
+            const uniqueBonus = new Map<string, any>();
             for (const b of bonusAtts) {
-              rPoints += Number(b.event_points ?? 0);
+              const bKey = b.id || b.event_id;
+              if (bKey && !uniqueBonus.has(bKey)) uniqueBonus.set(bKey, b);
             }
+            uniqueBonus.forEach((b) => {
+              rKeaktifan += 1;
+              rPoints += Number(b.event_points ?? 100);
+            });
             rPoints = Math.max(0, rPoints);
 
+            const rHadir = rSeluruhHadir + rDelegasi;
             const rPct = Math.min(100, Math.round((rHadir / totalAgendaCount) * 100));
             const rPred: EvaluationPredicate = computeEvaluationPredicate(rPoints, rPct);
             return {
@@ -1200,7 +1353,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               total_points: rPoints,
               total_hadir: rHadir,
               total_izin: rIzin,
+              total_sakit: rSakit,
               total_alfa: rAlfa,
+              seluruh_hadir: rSeluruhHadir,
+              delegasi_count: rDelegasi,
+              keaktifan_count: rKeaktifan,
               attendance_percentage: rPct,
               predicate: rPred,
             };
@@ -1210,6 +1367,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         .sort((a, b) => b.total_points - a.total_points);
       setLeaderboard(finalLb);
       localStorage.setItem('simak_leaderboard_cache', JSON.stringify(finalLb));
+
+      // Sinkronkan juga kartu Evaluasi & Poin user yang sedang login agar 100% cocok dengan presensi aktif
+      const cleanMyNpm = normalizeStudentId(user.npm || user.nim || '');
+      const myFreshEval = finalLb.find(
+        (m) =>
+          m.user_id === user.id ||
+          (cleanMyNpm && normalizeStudentId(m.npm || m.nim) === cleanMyNpm)
+      );
+      if (myFreshEval) {
+        setEvaluation(myFreshEval);
+        try {
+          localStorage.setItem('simak_eval_' + user.id, JSON.stringify(myFreshEval));
+        } catch {}
+      }
     } catch {
       const cached = localStorage.getItem('simak_leaderboard_cache');
       if (cached) {
@@ -1359,9 +1530,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         }
       }
 
-      const activeEvents = filterDeletedEvents(
-        merged.filter((ev: any) => ev.is_active !== false && ev.category !== 'mubes-system') as EventType[]
-      );
+      const normalizedList = merged
+        .filter((ev: any) => {
+          if (ev.is_active === false || ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
+          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
+          if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
+          return true;
+        })
+        .map(normalizeBphEvent);
+      for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
+        if (!normalizedList.some((e: any) => e.id === bphEv.id)) {
+          normalizedList.push(bphEv);
+        }
+      }
+      const activeEvents = filterDeletedEvents(normalizedList as EventType[]);
       setEvents(activeEvents);
       // Cek dan jadwalkan pengingat otomatis jika ada agenda dalam 24 jam ke depan
       checkUpcomingAgendaReminders(activeEvents);
@@ -1397,9 +1579,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         }
       }
 
-      const activeEvents = filterDeletedEvents(
-        merged.filter((ev: any) => ev.is_active !== false && ev.category !== 'mubes-system') as EventType[]
-      );
+      const normalizedList = merged
+        .filter((ev: any) => {
+          if (ev.is_active === false || ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
+          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
+          if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
+          return true;
+        })
+        .map(normalizeBphEvent);
+      for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
+        if (!normalizedList.some((e: any) => e.id === bphEv.id)) {
+          normalizedList.push(bphEv);
+        }
+      }
+      const activeEvents = filterDeletedEvents(normalizedList as EventType[]);
       setEvents(activeEvents);
     }
   };
@@ -1466,37 +1659,72 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             proof_url: null,
             verified: sa.verified,
             scanned_at: sa.scanned_at,
+            event_title: sa.event_title,
+            event_points: sa.event_points,
           });
         }
       }
 
-      // Bersihkan presensi yang ada di blacklist hapus
-      listToEnrich = filterDeletedAttendances(listToEnrich);
+      // Bersihkan presensi yang ada di blacklist hapus & event dummy lama (GENPEKA 15 poin / dummy UUID)
+      listToEnrich = filterDeletedAttendances(listToEnrich).filter((a: any) => {
+        if (LEGACY_DUMMY_EVENT_IDS.has(a.event_id)) return false;
+        if (String(a.event_title || '').trim().toUpperCase() === 'GENPEKA' && Number(a.event_points || 0) < 50) return false;
+        return true;
+      });
 
       if (listToEnrich.length > 0) {
         const eventIds = [...new Set(listToEnrich.map((a: any) => a.event_id))];
         const { data: relatedEvents } = await supabase
           .from('events')
-          .select('id, title, points, event_date, category')
+          .select('id, title, points, event_date, category, qr_token')
           .in('id', eventIds);
 
-        const eventMap = new Map((relatedEvents || []).map((e: any) => [e.id, e]));
+        const eventMap = new Map(
+          (relatedEvents || [])
+            .filter((e: any) => !LEGACY_DUMMY_EVENT_IDS.has(e.id) && e.qr_token !== 'GENBI-ZCZRB9')
+            .map((e: any) => [e.id, normalizeBphEvent(e)])
+        );
 
-        const enriched: AttendanceRecord[] = listToEnrich.map((a: any) => {
-          const ev: any = eventMap.get(a.event_id) || events.find((e) => e.id === a.event_id);
-          return {
-            id: a.id,
-            event_id: a.event_id,
-            status: a.status,
-            proof_url: a.proof_url,
-            verified: a.verified,
-            scanned_at: a.scanned_at,
-            event_title: ev?.title || a.event_title || 'Agenda Kegiatan GenBI',
-            event_points: ev?.points || a.event_points || 10,
-            event_date: ev?.event_date || a.event_date,
-            event_category: ev?.category || a.event_category || 'Proker',
-          };
-        });
+        const enriched: AttendanceRecord[] = listToEnrich
+          .filter((a: any) => {
+            const dbEv: any = eventMap.get(a.event_id);
+            if (dbEv && String(dbEv.title || '').trim().toUpperCase() === 'GENPEKA' && Number(dbEv.points || 0) < 50) return false;
+            return true;
+          })
+          .map((a: any) => {
+            const ev: any =
+              eventMap.get(a.event_id) ||
+              events.find((e) => e.id === a.event_id) ||
+              DEFAULT_SAMPLE_EVENTS.find((e) => e.id === a.event_id);
+            const seedMatch = DEFAULT_SEEDED_ATTENDANCES_60.find((s) => s.id === a.id || s.event_id === a.event_id);
+            const fallbackPoints =
+              a.status === 'izin' || a.status === 'sakit'
+                ? 30
+                : a.status === 'alfa'
+                ? 0
+                : 100;
+            const rawPts = Number(ev?.points ?? a.event_points ?? seedMatch?.event_points ?? fallbackPoints);
+            const finalPts =
+              a.status === 'izin' || a.status === 'sakit'
+                ? 30
+                : a.status === 'alfa'
+                ? 0
+                : rawPts < 50
+                ? 100
+                : rawPts;
+            return {
+              id: a.id,
+              event_id: a.event_id,
+              status: a.status,
+              proof_url: a.proof_url,
+              verified: a.verified,
+              scanned_at: a.scanned_at,
+              event_title: ev?.title || a.event_title || seedMatch?.event_title || 'Agenda Kegiatan GenBI',
+              event_points: finalPts,
+              event_date: ev?.event_date || a.event_date || a.scanned_at,
+              event_category: ev?.category || a.event_category || (String(a.event_id || '').startsWith('bph-nilai-') ? 'Keaktifan' : 'Proker'),
+            };
+          });
         setAttendances(enriched);
         localStorage.setItem('simak_attendances_' + user.id, JSON.stringify(enriched));
       } else {
@@ -1504,7 +1732,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         const seededUserAtts = DEFAULT_SEEDED_ATTENDANCES_60
           .filter((a) => a.user_id === user.id || (cleanUserNpm && a.npm === cleanUserNpm))
           .map((a) => {
-            const ev = events.find((e) => e.id === a.event_id);
+            const ev = events.find((e) => e.id === a.event_id) || DEFAULT_SAMPLE_EVENTS.find((e) => e.id === a.event_id);
             return {
               id: a.id,
               event_id: a.event_id,
@@ -1512,10 +1740,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               proof_url: null,
               verified: a.verified,
               scanned_at: a.scanned_at,
-              event_title: ev?.title || 'Agenda Kegiatan GenBI',
-              event_points: ev?.points || a.event_points || 15,
+              event_title: ev?.title || a.event_title || 'Agenda Kegiatan GenBI',
+              event_points: ev?.points || a.event_points || 100,
               event_date: ev?.event_date || a.scanned_at,
-              event_category: ev?.category || 'Proker',
+              event_category: ev?.category || (String(a.event_id || '').startsWith('bph-nilai-') ? 'Keaktifan' : 'Proker'),
             };
           });
         setAttendances(filterDeletedAttendances(seededUserAtts));
@@ -1535,9 +1763,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   useEffect(() => {
     fetchProfile();
     fetchEvaluation();
-    fetchEvents();
-    fetchAttendances();
-    fetchLeaderboard();
+    syncTombstonesFromCloud().finally(() => {
+      fetchEvents();
+      fetchAttendances();
+      fetchLeaderboard();
+    });
 
     const handleSync = (event: any) => {
       const detail = event?.detail;
@@ -1805,14 +2035,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
     let realHadir = 0;
     let realIzin = 0;
+    let realSakit = 0;
     let realAlfa = 0;
     let realPoints = bonusPoints;
+    const pSettings = getPointSettings();
+    const izinSakitPts = pSettings.izinSakitPoints ?? 30;
     uniqueByEvent.forEach((att) => {
       if (att.status === 'alfa') {
         realAlfa += 1;
       } else if (att.verified) {
         if (att.status === 'izin') {
           realIzin += 1;
+          realPoints += izinSakitPts;
+        } else if (att.status === 'sakit') {
+          realSakit += 1;
+          realPoints += izinSakitPts;
         } else if (att.status === 'hadir' || att.status === 'delegasi') {
           realHadir += 1;
           const evObj =
@@ -1838,6 +2075,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         prev.total_points === nextPoints &&
         prev.total_hadir === realHadir &&
         prev.total_izin === realIzin &&
+        prev.total_sakit === realSakit &&
         prev.total_alfa === realAlfa &&
         prev.attendance_percentage === realPercentage &&
         prev.predicate === realPredicate
@@ -1849,6 +2087,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         total_points: nextPoints,
         total_hadir: realHadir,
         total_izin: realIzin,
+        total_sakit: realSakit,
         total_alfa: realAlfa,
         attendance_percentage: realPercentage,
         predicate: realPredicate,
@@ -2373,11 +2612,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       fetchEvaluation();
       fetchAttendances();
 
-      // Poin keaktifan unlimited (terus bertambah melewati 100)
+      // Poin keaktifan unlimited (standar BPH)
       const newTotalPoints = Math.max(0, evaluation.total_points + matchedEvent.points);
-      const newPredicate: EvaluationPredicate =
-        newTotalPoints >= 80 ? 'Sangat Aktif' :
-        newTotalPoints >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+      const newPredicate: EvaluationPredicate = computeEvaluationPredicate(
+        newTotalPoints,
+        Math.min(100, Math.round(((evaluation.total_hadir + 1) / Math.max(1, events.length)) * 100))
+      );
 
       // 5. Hentikan kamera dan tutup modal scanner
       await stopCameraScanner();
@@ -2477,7 +2717,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         const { error } = await (supabase.from('attendances') as any).insert({
           event_id: selectedEventId,
           user_id: user.id,
-          status: 'izin',
+          status: jenisIzin,
           proof_url: finalProofUrl || fullNote,
           verified: false,
         });
@@ -2496,9 +2736,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       // Simpan juga ke state dan cache lokal
       const newIzin: AttendanceRecord = {
-        id: 'izin-' + Date.now(),
+        id: `${jenisIzin}-` + Date.now(),
         event_id: selectedEventId,
-        status: 'izin',
+        status: jenisIzin,
         proof_url: finalProofUrl || fullNote,
         verified: false,
         scanned_at: new Date().toISOString(),
@@ -2835,7 +3075,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200/80">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-                Divisi {profile.division}
+                {profile.division}
               </span>
             )}
 
@@ -3084,7 +3324,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                       {/* Divisi & Jabatan Badge */}
                       <p className="text-[11px] text-blue-100 font-medium mt-1">
-                        {profile.division} {profile.studyProgram ? `• ${profile.studyProgram}` : ''}
+                        {profile.division}
                       </p>
 
                       <div className="mt-1.5 flex justify-center">
@@ -3476,15 +3716,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                           const formattedDateWIB = formatDateTimeWIB(agenda.event_date);
 
-                          const matchedAttendance = attendances.find(
-                            (a) =>
-                              a.event_id === agenda.id ||
-                              (a.event_title &&
-                                agenda.title &&
-                                a.event_title.trim().toLowerCase() === agenda.title.trim().toLowerCase())
-                          );
-                          const isAlreadyAttended = matchedAttendance?.status === 'hadir';
-                          const isAlreadyIzin = matchedAttendance?.status === 'izin';
+                          const matchedAttendance = attendances.find((a) => {
+                            if (a.event_id === agenda.id) return true;
+                            if (a.event_id === 'del-bnsp-2026' && agenda.id === 'evt-del-bnsp-2026') return true;
+                            if (a.event_id === 'del-hiv-2026' && agenda.id === 'evt-del-hiv-2026') return true;
+                            if (a.event_id === 'del-tot-2026' && agenda.id === 'evt-del-tot-2026') return true;
+                            const aTitle = String(a.event_title || '').trim().toLowerCase();
+                            const evTitle = String(agenda.title || '').trim().toLowerCase();
+                            if (!aTitle || !evTitle) return false;
+                            return aTitle === evTitle || evTitle.includes(aTitle) || aTitle.includes(evTitle);
+                          });
+                          const isAlreadyAttended = matchedAttendance?.status === 'hadir' || matchedAttendance?.status === 'delegasi';
+                          const isAlreadyIzin = matchedAttendance?.status === 'izin' || matchedAttendance?.status === 'sakit';
 
                           return (
                             <div
@@ -3515,7 +3758,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 ) : isAlreadyIzin ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold border border-blue-300">
                                     <Hourglass className="w-3.5 h-3.5 text-blue-600" />
-                                    <span>{matchedAttendance.verified ? 'Izin Disetujui' : 'Izin Diajukan'}</span>
+                                    <span>
+                                      {matchedAttendance.status === 'sakit'
+                                        ? matchedAttendance.verified
+                                          ? 'Sakit Disetujui'
+                                          : 'Sakit Diajukan'
+                                        : matchedAttendance.verified
+                                        ? 'Izin Disetujui'
+                                        : 'Izin Diajukan'}
+                                    </span>
                                   </span>
                                 ) : (
                                   <button
@@ -3606,6 +3857,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         {attendances.map((att) => {
                           const isHadir = att.status === 'hadir';
                           const isIzin = att.status === 'izin';
+                          const isSakit = att.status === 'sakit';
                           const isDelegasi = att.status === 'delegasi';
 
                           let displayNote = att.proof_url || '';
@@ -3669,13 +3921,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 {isIzin && att.verified && (
                                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">
                                     <CheckCircle className="w-3.5 h-3.5" />
-                                    <span>Izin Disetujui BPH</span>
+                                    <span>Izin Disetujui (+{pointSettings.izinSakitPoints ?? 30} Poin)</span>
                                   </span>
                                 )}
                                 {isIzin && !att.verified && (
                                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold">
                                     <Hourglass className="w-3.5 h-3.5" />
-                                    <span>Menunggu Verifikasi</span>
+                                    <span>Izin Menunggu Verifikasi</span>
+                                  </span>
+                                )}
+                                {isSakit && att.verified && (
+                                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold">
+                                    <CheckCircle className="w-3.5 h-3.5" />
+                                    <span>Sakit Disetujui (+{pointSettings.izinSakitPoints ?? 30} Poin)</span>
+                                  </span>
+                                )}
+                                {isSakit && !att.verified && (
+                                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold">
+                                    <Hourglass className="w-3.5 h-3.5" />
+                                    <span>Sakit Menunggu Verifikasi</span>
                                   </span>
                                 )}
                                 {att.status === 'alfa' && (
@@ -4189,7 +4453,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {profile.fullName}
               </h3>
               <p className="text-xs text-slate-500 font-mono mt-0.5">
-                NPM {profile.npm || profile.nim} &bull; Divisi {profile.division}
+                NPM {profile.npm || profile.nim} &bull; {profile.division}
               </p>
             </div>
 
@@ -4369,7 +4633,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     required
                     value={manualToken}
                     onChange={(e) => setManualToken(e.target.value)}
-                    placeholder="Contoh: CBP-UNMA-2026"
+                    placeholder="Contoh: GENPEKA-VOL2-TAJUR"
                     className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                   />
                 </div>
@@ -4572,6 +4836,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Jenis Pengajuan (Standar BPH)</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJenisIzin('izin');
+                        setAlasanIzin('Keperluan Keluarga Mendesak / Akademik');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        jenisIzin === 'izin'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      Izin (+30 Poin)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJenisIzin('sakit');
+                        setAlasanIzin('Sakit dengan Surat Keterangan Dokter');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        jenisIzin === 'sakit'
+                          ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      Sakit (+30 Poin)
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1">

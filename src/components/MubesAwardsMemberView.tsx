@@ -42,9 +42,9 @@ interface MubesAwardsMemberViewProps {
 }
 
 const DEFAULT_FALLBACK_BPH: BphCandidateMember[] = [
-  { npm: '2414101078', fullName: 'Ahmad Fauzi', full_name: 'Ahmad Fauzi', jabatan: 'Ketua Umum', division: 'BPH' },
-  { npm: '2214100010', fullName: 'Deden Kurniawan', full_name: 'Deden Kurniawan', jabatan: 'Sekretaris Umum', division: 'BPH' },
-  { npm: '2214100025', fullName: 'Siti Rahmawati', full_name: 'Siti Rahmawati', jabatan: 'Bendahara Umum', division: 'BPH' },
+  { npm: '2405101088', fullName: 'Muhamad Agung Aprizal', full_name: 'Muhamad Agung Aprizal', jabatan: 'Ketua Umum', division: 'BPH' },
+  { npm: '2323101002', fullName: 'Fitri Indriyani', full_name: 'Fitri Indriyani', jabatan: 'Penerima Beasiswa Baru', division: 'Belum Ada Divisi' },
+  { npm: '2414101058', fullName: 'Muhamad Fahmi', full_name: 'Muhamad Fahmi', jabatan: 'Penerima Beasiswa Baru', division: 'Belum Ada Divisi' },
 ];
 
 export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
@@ -154,10 +154,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
                   {candidateList.map((rawBph) => {
                     const bph = sanitizeMemberIdentity(rawBph);
                     const bphId = normalizeStudentId(bph.npm || bph.nim || '');
-                    let bphName = bph.full_name || bph.fullName || bphId;
-                    if (bphId === '2414101078' || bphName.toLowerCase().includes('pangki')) {
-                      bphName = 'Ahmad Fauzi';
-                    }
+                    const bphName = bph.full_name || bph.fullName || bphId;
                     const isSelected = selectedBphNpm === bphId;
 
                     return (
@@ -260,11 +257,11 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
                       #{idx + 1} &bull; {cat.title}
                     </span>
                     <h5 className="text-xs font-black text-slate-900 line-clamp-1">
-                      {winner?.winnerName?.toLowerCase().includes('pangki') ? 'Ahmad Fauzi' : (winner?.winnerName || 'Belum Diumumkan')}
+                      {winner?.winnerName || 'Belum Diumumkan'}
                     </h5>
                     {winner?.winnerDivision && (
                       <p className="text-[10px] text-slate-500 font-medium">
-                        Divisi {winner.winnerDivision}
+                        {winner.winnerDivision}
                       </p>
                     )}
                   </div>

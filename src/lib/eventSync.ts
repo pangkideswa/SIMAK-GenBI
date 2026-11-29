@@ -12,6 +12,112 @@ const EVENTS_OVERRIDES_KEY = 'simak_events_overrides';
 const DELETED_EVENTS_KEY = 'simak_deleted_events';
 const DELETED_ATTENDANCES_KEY = 'simak_deleted_attendances';
 const ALL_ATTENDANCES_KEY = 'simak_all_attendances';
+const CLOUD_TOMBSTONES_QR_TOKEN = 'SIMAK_SYNC_TOMBSTONES_V1';
+
+/**
+ * Ambil daftar ID presensi & agenda yang sudah dihapus dari Supabase Cloud
+ * lalu gabungkan ke localStorage agar sinkron di semua perangkat (Laptop & HP).
+ */
+export async function syncTombstonesFromCloud(): Promise<void> {
+  try {
+    const { data } = await (supabase.from('events') as any)
+      .select('location_name')
+      .eq('qr_token', CLOUD_TOMBSTONES_QR_TOKEN)
+      .maybeSingle();
+
+    if (data?.location_name) {
+      const parsed = JSON.parse(data.location_name);
+      if (Array.isArray(parsed?.attendances)) {
+        const rawLocal = localStorage.getItem(DELETED_ATTENDANCES_KEY);
+        const localArr: string[] = rawLocal ? JSON.parse(rawLocal) : [];
+        const merged = Array.from(new Set([...localArr, ...parsed.attendances]));
+        localStorage.setItem(DELETED_ATTENDANCES_KEY, JSON.stringify(merged));
+      }
+      if (Array.isArray(parsed?.events)) {
+        const rawLocalEv = localStorage.getItem(DELETED_EVENTS_KEY);
+        const localEvArr: string[] = rawLocalEv ? JSON.parse(rawLocalEv) : [];
+        const mergedEv = Array.from(new Set([...localEvArr, ...parsed.events]));
+        localStorage.setItem(DELETED_EVENTS_KEY, JSON.stringify(mergedEv));
+      }
+    }
+  } catch {}
+}
+
+/**
+ * Simpan daftar ID presensi & agenda yang dihapus ke Supabase Cloud
+ */
+export async function pushTombstonesToCloud(): Promise<void> {
+  try {
+    const rawAtt = localStorage.getItem(DELETED_ATTENDANCES_KEY);
+    const rawEv = localStorage.getItem(DELETED_EVENTS_KEY);
+    const attendances: string[] = rawAtt ? JSON.parse(rawAtt) : [];
+    const events: string[] = rawEv ? JSON.parse(rawEv) : [];
+
+    // Merge dengan cloud terlebih dahulu agar tidak menimpa penghapusan dari perangkat lain
+    const { data: existing } = await (supabase.from('events') as any)
+      .select('id, location_name')
+      .eq('qr_token', CLOUD_TOMBSTONES_QR_TOKEN)
+      .maybeSingle();
+
+    let cloudAtt: string[] = [];
+    let cloudEv: string[] = [];
+    if (existing?.location_name) {
+      try {
+        const parsed = JSON.parse(existing.location_name);
+        if (Array.isArray(parsed?.attendances)) cloudAtt = parsed.attendances;
+        if (Array.isArray(parsed?.events)) cloudEv = parsed.events;
+      } catch {}
+    }
+
+    const mergedPayload = JSON.stringify({
+      attendances: Array.from(new Set([...cloudAtt, ...attendances])).slice(-500),
+      events: Array.from(new Set([...cloudEv, ...events])).slice(-200),
+    });
+
+    if (existing?.id) {
+      await (supabase.from('events') as any)
+        .update({ location_name: mergedPayload, is_active: false })
+        .eq('id', existing.id);
+    } else {
+      await (supabase.from('events') as any).insert({
+        title: '[SYSTEM] Sync Tombstones',
+        category: 'mubes-system',
+        event_date: new Date().toISOString(),
+        points: 0,
+        qr_token: CLOUD_TOMBSTONES_QR_TOKEN,
+        is_active: false,
+        require_location: false,
+        location_name: mergedPayload,
+      });
+    }
+  } catch {}
+}
+
+/**
+ * Hapus penanda tombstone saat presensi untuk (user/npm, eventId) dicatat ulang
+ */
+export function clearAttendanceTombstone(
+  attendanceId?: string,
+  eventId?: string,
+  userId?: string,
+  npm?: string
+): void {
+  try {
+    const rawDel = localStorage.getItem(DELETED_ATTENDANCES_KEY);
+    if (!rawDel) return;
+    const delList: string[] = JSON.parse(rawDel);
+    const cleanNpm = normalizeStudentId(npm);
+    const toRemove = new Set<string>();
+    if (attendanceId) toRemove.add(attendanceId);
+    if (eventId && cleanNpm) toRemove.add(`${cleanNpm}::${eventId}`);
+    if (eventId && userId) toRemove.add(`${userId}::${eventId}`);
+    const next = delList.filter((entry) => !toRemove.has(entry));
+    if (next.length !== delList.length) {
+      localStorage.setItem(DELETED_ATTENDANCES_KEY, JSON.stringify(next));
+      pushTombstonesToCloud().catch(() => {});
+    }
+  } catch {}
+}
 
 /**
  * Simpan atau buat kegiatan baru (Supabase + Local Fallback + Broadcast Event)
@@ -157,10 +263,11 @@ export async function deleteEventPermanently(eventId: string): Promise<boolean> 
     broadcastEventDeleted(eventId);
   } catch {}
 
-  // 3. Hapus dari Supabase
+  // 3. Hapus dari Supabase & sinkronkan tombstone ke Cloud agar HP ikut terhapus
   try {
     await supabase.from('events').delete().eq('id', eventId);
   } catch {}
+  pushTombstonesToCloud().catch(() => {});
 
   return true;
 }
@@ -178,12 +285,21 @@ export async function deleteAttendanceRecord(
   const targetNpm = normalizeStudentId(memberInfo?.npm);
   const deductionPoints = Number(memberInfo?.points || 0);
 
-  // 1. Masukkan ke Blacklist Hapus agar tidak pernah muncul lagi saat load/fetch
+  // 1. Masukkan ke Blacklist Hapus (by ID + pasangan NPM/UserID::EventID) agar tidak muncul lagi di perangkat manapun
   try {
     const rawDel = localStorage.getItem(DELETED_ATTENDANCES_KEY);
     const delList: string[] = rawDel ? JSON.parse(rawDel) : [];
-    if (!delList.includes(attendanceId)) {
-      delList.push(attendanceId);
+    const keysToAdd = [attendanceId];
+    if (eventId && targetNpm) keysToAdd.push(`${targetNpm}::${eventId}`);
+    if (eventId && targetUserId) keysToAdd.push(`${targetUserId}::${eventId}`);
+    let added = false;
+    for (const k of keysToAdd) {
+      if (k && !delList.includes(k)) {
+        delList.push(k);
+        added = true;
+      }
+    }
+    if (added) {
       localStorage.setItem(DELETED_ATTENDANCES_KEY, JSON.stringify(delList));
     }
   } catch {}
@@ -241,9 +357,9 @@ export async function deleteAttendanceRecord(
     }
 
     if (currentEval) {
-      const nextPts = Math.max(0, (currentEval.total_points || 0) - (deductionPoints > 0 ? deductionPoints : 10));
+      const nextPts = Math.max(0, (currentEval.total_points || 0) - (deductionPoints > 0 ? deductionPoints : 100));
       const nextHadir = Math.max(0, (currentEval.total_hadir || 1) - 1);
-      const nextPredicate = nextPts >= 80 ? 'Sangat Aktif' : nextPts >= 60 ? 'Aktif' : 'Perlu Pembinaan';
+      const nextPredicate = nextPts >= 850 ? 'Sangat Aktif' : nextPts >= 600 ? 'Aktif' : 'Perlu Pembinaan';
 
       updatedEval = {
         ...currentEval,
@@ -345,20 +461,37 @@ export async function deleteAttendanceRecord(
     console.warn('Gagal menghubungi database saat menghapus presensi:', err?.message);
   }
 
+  // 7. Sinkronkan daftar hapus ke Supabase Cloud agar perangkat HP/lainnya langsung ikut terhapus
+  await pushTombstonesToCloud();
+
   return true;
 }
 
 /**
  * Filter daftar presensi agar tidak menyertakan data yang sudah dihapus
+ * (baik berdasarkan ID, pasangan NPM/UserID::EventID, maupun event yang sudah dihapus)
  */
 export function filterDeletedAttendances<T extends { id: string }>(list: T[]): T[] {
   try {
     const rawDel = localStorage.getItem(DELETED_ATTENDANCES_KEY);
-    if (!rawDel) return list;
-    const delList: string[] = JSON.parse(rawDel);
-    if (!Array.isArray(delList) || delList.length === 0) return list;
-    const delSet = new Set(delList);
-    return list.filter((item) => !delSet.has(item.id));
+    const rawDelEv = localStorage.getItem(DELETED_EVENTS_KEY);
+    const delList: string[] = rawDel ? JSON.parse(rawDel) : [];
+    const delEvList: string[] = rawDelEv ? JSON.parse(rawDelEv) : [];
+    if ((!Array.isArray(delList) || delList.length === 0) && (!Array.isArray(delEvList) || delEvList.length === 0)) {
+      return list;
+    }
+    const delSet = new Set(Array.isArray(delList) ? delList : []);
+    const delEvSet = new Set(Array.isArray(delEvList) ? delEvList : []);
+    return list.filter((item: any) => {
+      if (!item) return false;
+      if (delSet.has(item.id)) return false;
+      const evId = item.event_id || item.eventId;
+      if (evId && delEvSet.has(evId)) return false;
+      const itemNpm = normalizeStudentId(item.npm || item.nim || item.member_npm);
+      if (evId && itemNpm && delSet.has(`${itemNpm}::${evId}`)) return false;
+      if (evId && item.user_id && delSet.has(`${item.user_id}::${evId}`)) return false;
+      return true;
+    });
   } catch {
     return list;
   }

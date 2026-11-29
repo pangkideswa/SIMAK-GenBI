@@ -2,6 +2,8 @@ import React, { useRef } from 'react';
 import { X, Printer, ShieldCheck, Award, CheckCircle2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { formatDateLongIndo } from '../lib/dateUtils';
+import { DEFAULT_ROSTER_60 } from '../lib/defaultRoster';
+import { normalizeStudentId } from '../lib/memberSync';
 import type { MemberEvaluation } from '../types/database';
 
 interface MemberReportModalProps {
@@ -20,8 +22,21 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
   };
 
   const studentId = evaluation.npm || evaluation.nim || '-';
+  const cleanNpm = normalizeStudentId(studentId);
+  const rosterMatch = DEFAULT_ROSTER_60.find((m) => m.npm === cleanNpm);
+  const studyProgram = evaluation.study_program || rosterMatch?.study_program || '-';
+  const semester = evaluation.semester ?? rosterMatch?.semester;
+  const gender = evaluation.gender || rosterMatch?.gender;
+  const penerimaan = evaluation.penerimaan ?? rosterMatch?.penerimaan;
+  const seluruhHadir = evaluation.seluruh_hadir ?? evaluation.total_hadir ?? 0;
+  const totalIzin = evaluation.total_izin ?? 0;
+  const totalSakit = evaluation.total_sakit ?? 0;
+  const delegasiCount = evaluation.delegasi_count ?? 0;
+  const keaktifanCount = evaluation.keaktifan_count ?? 0;
+
   const roleName =
     (evaluation as any).jabatan ||
+    rosterMatch?.jabatan ||
     (evaluation.role === 'admin'
       ? 'BPH / Pengurus Harian'
       : evaluation.role === 'kadiv'
@@ -29,13 +44,13 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
       : 'Anggota Aktif');
 
   const isRecommended =
-    evaluation.predicate === 'Sangat Aktif' || evaluation.total_points >= 60;
+    evaluation.predicate === 'Sangat Aktif' || evaluation.predicate === 'Aktif';
 
   const recommendationText =
-    evaluation.total_points >= 80
+    evaluation.predicate === 'Sangat Aktif'
       ? 'SANGAT DIREKOMENDASIKAN UNTUK PERPANJANGAN BEASISWA BANK INDONESIA (PREDIKAT SANGAT AKTIF)'
-      : evaluation.total_points >= 60
-      ? 'DIREKOMENDASIKAN UNTUK PERPANJANGAN BEASISWA BANK INDONESIA'
+      : evaluation.predicate === 'Aktif'
+      ? 'DIREKOMENDASIKAN UNTUK PERPANJANGAN BEASISWA BANK INDONESIA (PREDIKAT AKTIF)'
       : 'PERLU PEMBINAAN & EVALUASI KHUSUS DARI PENGURUS BPH & PEMBINA';
 
   const verificationUrl = `${window.location.origin}?verify=doc&npm=${encodeURIComponent(
@@ -140,6 +155,20 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
             </div>
 
             <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Program Studi</span>
+              <span className="font-bold text-slate-800">{studyProgram}</span>
+            </div>
+
+            <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Semester / L-P / Penerimaan</span>
+              <span className="font-bold text-slate-800">
+                {semester ? `Semester ${semester}` : '-'}
+                {gender ? ` • ${gender}` : ''}
+                {penerimaan ? ` • Penerimaan Ke-${penerimaan}` : ''}
+              </span>
+            </div>
+
+            <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase block">Divisi Kepengurusan</span>
               <span className="font-bold text-slate-800">{evaluation.division}</span>
             </div>
@@ -150,35 +179,40 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
             </div>
           </div>
 
-          {/* Rincian Evaluasi Keaktifan */}
+          {/* Rincian Evaluasi Keaktifan (Standar 3 Pilar BPH) */}
           <div className="space-y-2">
             <h4 className="text-xs font-black uppercase text-slate-900 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
-              <span>Rekapitulasi Kehadiran & Akumulasi Poin</span>
+              <span>Rekapitulasi 3 Pilar Keaktifan & Akumulasi Poin (Standar BPH)</span>
             </h4>
 
             <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[440px] sm:min-w-0 text-xs text-left">
+              <table className="w-full min-w-[520px] sm:min-w-0 text-xs text-left">
                 <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-3">Hadir (Sesi)</th>
-                    <th className="py-2.5 px-3">Izin Resmi</th>
-                    <th className="py-2.5 px-3">Alfa (Tanpa Ket.)</th>
-                    <th className="py-2.5 px-3 text-center">Persentase (%)</th>
+                    <th className="py-2.5 px-2.5 text-center">Hadir (+100)</th>
+                    <th className="py-2.5 px-2.5 text-center">Izin (+30)</th>
+                    <th className="py-2.5 px-2.5 text-center">Sakit (+30)</th>
+                    <th className="py-2.5 px-2.5 text-center">Delegasi (+100)</th>
+                    <th className="py-2.5 px-2.5 text-center">Keaktifan (+100)</th>
                     <th className="py-2.5 px-3 text-right">Total Poin</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                   <tr>
-                    <td className="py-3 px-3 font-bold text-emerald-700">{evaluation.total_hadir} Kegiatan</td>
-                    <td className="py-3 px-3">{evaluation.total_izin} Sesi</td>
-                    <td className="py-3 px-3 text-rose-600">{evaluation.total_alfa} Sesi</td>
-                    <td className="py-3 px-3 text-center font-black text-slate-900">{evaluation.attendance_percentage}%</td>
+                    <td className="py-3 px-2.5 text-center font-bold text-emerald-700">{seluruhHadir}</td>
+                    <td className="py-3 px-2.5 text-center font-bold text-blue-700">{totalIzin}</td>
+                    <td className="py-3 px-2.5 text-center font-bold text-amber-700">{totalSakit}</td>
+                    <td className="py-3 px-2.5 text-center font-bold text-indigo-700">{delegasiCount}</td>
+                    <td className="py-3 px-2.5 text-center font-bold text-purple-700">{keaktifanCount}</td>
                     <td className="py-3 px-3 text-right font-black text-blue-700 text-sm">+{evaluation.total_points} Poin</td>
                   </tr>
                 </tbody>
               </table>
             </div>
+            <p className="text-[10px] text-slate-500">
+              * Alfa: {evaluation.total_alfa} sesi (0 poin) • Persentase Kehadiran Kegiatan: {evaluation.attendance_percentage}%
+            </p>
           </div>
 
           {/* Predikat & Rekomendasi Resmi Bank Indonesia */}
@@ -245,10 +279,10 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
               </div>
 
               <p className="font-black text-slate-950 underline">
-                Ahmad Fauzi
+                Muhamad Agung Aprizal
               </p>
               <p className="text-[10px] text-slate-500 font-mono">
-                Ketua / BPH GenBI UNMA
+                Ketua Umum / BPH GenBI UNMA
               </p>
             </div>
           </div>
