@@ -36,6 +36,24 @@ export function isSuperAdminAccount(userOrItem: any): boolean {
  */
 export function purgeSuperAdminFromCache(): void {
   try {
+    // 0. Migrasi Cache Sekali Pakai (2026-11-29-bph-v3): bersihkan sisa uji coba lama (poin 1500, 64 anggota, Ahmad Fauzi, agenda lama)
+    const TARGET_CACHE_VERSION = '2026-11-29-bph-v3';
+    try {
+      if (localStorage.getItem('simak_cache_version') !== TARGET_CACHE_VERSION) {
+        localStorage.removeItem(EVALUATIONS_OVERRIDES_KEY);
+        localStorage.removeItem(LEADERBOARD_CACHE_KEY);
+        localStorage.removeItem('simak_events_overrides');
+        localStorage.removeItem(ALL_ATTENDANCES_KEY);
+        localStorage.removeItem('simak_eval_a1111111-1111-1111-1111-111111111111');
+        localStorage.removeItem('simak_eval_2414101078');
+        localStorage.removeItem('simak_eval_b2222222-2222-2222-2222-222222222222');
+        localStorage.removeItem('simak_eval_c3333333-3333-3333-3333-333333333333');
+        localStorage.removeItem('simak_attendances_a1111111-1111-1111-1111-111111111111');
+        localStorage.removeItem('simak_attendances_2414101078');
+        localStorage.setItem('simak_cache_version', TARGET_CACHE_VERSION);
+      }
+    } catch {}
+
     // 1. Bersihkan EVALUATIONS_OVERRIDES_KEY
     const rawOv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
     if (rawOv) {
@@ -703,24 +721,6 @@ export function applyEvaluationsOverrides(
       }
       return updated;
     });
-
-  // Tambahkan juga jika ada user override yang belum ada di baseList (kecuali Super Admin)
-  for (const [key, ovItem] of Object.entries(overrides)) {
-    if (isSuperAdminAccount(ovItem)) continue;
-    const cleanKey = normalizeStudentId(key);
-    if (
-      !merged.some(
-        (m) =>
-          normalizeStudentId(m.npm || m.nim) === cleanKey ||
-          m.user_id === ovItem.user_id
-      )
-    ) {
-      merged.push({
-        ...ovItem,
-        avatar_url: resolveAvatarUrl(ovItem),
-      });
-    }
-  }
 
   return merged
     .filter((m) => !isSuperAdminAccount(m))

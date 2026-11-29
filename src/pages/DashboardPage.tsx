@@ -1516,16 +1516,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         return ov ? { ...ev, ...ov } : ev;
       });
 
+      const sameEvent = (a: any, b: any) =>
+        a.id === b.id ||
+        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
+        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
+
       if (cloudEvents && cloudEvents.length > 0) {
         for (const ce of cloudEvents) {
-          if (!merged.some((e: any) => e.id === ce.id)) {
+          if (!merged.some((e: any) => sameEvent(e, ce))) {
             merged.unshift(ce);
           }
         }
       }
 
       for (const [ovId, ovEv] of Object.entries(eventOverrides)) {
-        if (!merged.some((e: any) => e.id === ovId)) {
+        if (!merged.some((e: any) => e.id === ovId || sameEvent(e, ovEv))) {
           merged.unshift(ovEv);
         }
       }
@@ -1539,7 +1544,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         })
         .map(normalizeBphEvent);
       for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
-        if (!normalizedList.some((e: any) => e.id === bphEv.id)) {
+        if (!normalizedList.some((e: any) => sameEvent(e, bphEv))) {
           normalizedList.push(bphEv);
         }
       }
@@ -1565,16 +1570,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         return ov ? { ...ev, ...ov } : ev;
       });
 
+      const sameEvent = (a: any, b: any) =>
+        a.id === b.id ||
+        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
+        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
+
       if (cloudEvents && cloudEvents.length > 0) {
         for (const ce of cloudEvents) {
-          if (!merged.some((e: any) => e.id === ce.id)) {
+          if (!merged.some((e: any) => sameEvent(e, ce))) {
             merged.unshift(ce);
           }
         }
       }
 
       for (const [ovId, ovEv] of Object.entries(eventOverrides)) {
-        if (!merged.some((e: any) => e.id === ovId)) {
+        if (!merged.some((e: any) => e.id === ovId || sameEvent(e, ovEv))) {
           merged.unshift(ovEv);
         }
       }
@@ -1588,7 +1598,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         })
         .map(normalizeBphEvent);
       for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
-        if (!normalizedList.some((e: any) => e.id === bphEv.id)) {
+        if (!normalizedList.some((e: any) => sameEvent(e, bphEv))) {
           normalizedList.push(bphEv);
         }
       }

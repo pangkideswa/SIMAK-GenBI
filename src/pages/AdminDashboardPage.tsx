@@ -548,9 +548,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         return ov ? { ...ev, ...ov } : ev;
       });
 
+      const sameEvent = (a: any, b: any) =>
+        a.id === b.id ||
+        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
+        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
+
       if (cloudEvents && cloudEvents.length > 0) {
         for (const ce of cloudEvents) {
-          if (!mergedEvents.some((e: any) => e.id === ce.id)) {
+          if (!mergedEvents.some((e: any) => sameEvent(e, ce))) {
             mergedEvents.unshift(ce);
           }
         }
@@ -558,7 +563,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       // Masukkan juga event yang dibuat lokal jika belum ada di database
       for (const [ovId, ovEv] of Object.entries(eventOverrides)) {
-        if (!mergedEvents.some((e: any) => e.id === ovId)) {
+        if (!mergedEvents.some((e: any) => e.id === ovId || sameEvent(e, ovEv))) {
           mergedEvents.unshift(ovEv);
         }
       }
@@ -572,7 +577,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         })
         .map(normalizeBphEvent);
       for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
-        if (!validEvents.some((e: any) => e.id === bphEv.id)) {
+        if (!validEvents.some((e: any) => sameEvent(e, bphEv))) {
           validEvents.push(bphEv);
         }
       }
