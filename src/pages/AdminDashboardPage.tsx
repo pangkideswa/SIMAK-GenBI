@@ -664,9 +664,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
             // Abaikan catatan +Nilai uji coba lama sebelum migrasi BPH 2026-11-29 agar tidak menggandakan Keaktifan
             if (
-              String(sa.event_id || '').startsWith('bph-nilai-') &&
+              !String(sa.id || '').startsWith('seed-') &&
               !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(sa.scanned_at || '') < '2026-11-29T02:00:00'
+              String(sa.scanned_at || '') < '2026-11-29T06:35:00'
             ) {
               continue;
             }
@@ -677,9 +677,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           // Bersihkan sisa bph-nilai uji coba lama dari localAllAtt sebelum menghitung poin
       localAllAtt = localAllAtt.filter((a: any) => {
         if (
-          String(a.event_id || '').startsWith('bph-nilai-') &&
+          !String(a.id || '').startsWith('seed-') &&
           !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-          String(a.scanned_at || '') < '2026-11-29T02:00:00'
+          String(a.scanned_at || '') < '2026-11-29T06:35:00'
         ) {
           return false;
         }
@@ -704,9 +704,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       // Bersihkan sisa bph-nilai uji coba lama dari localAllAtt sebelum menghitung poin
       localAllAtt = localAllAtt.filter((a: any) => {
         if (
-          String(a.event_id || '').startsWith('bph-nilai-') &&
+          !String(a.id || '').startsWith('seed-') &&
           !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-          String(a.scanned_at || '') < '2026-11-29T02:00:00'
+          String(a.scanned_at || '') < '2026-11-29T06:35:00'
         ) {
           return false;
         }

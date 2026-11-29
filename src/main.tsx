@@ -7,7 +7,7 @@ import { registerSW } from 'virtual:pwa-register';
 
 // Migrasi otomatis cache lokal lama ke standar penilaian BPH & 60 anggota resmi (1x jalan)
 try {
-  const BPH_VERSION = '2026-bph-v11';
+  const BPH_VERSION = '2026-bph-v12';
   if (localStorage.getItem('simak_bph_schema_version') !== BPH_VERSION) {
     const staleKeys = [
       'simak_point_settings',

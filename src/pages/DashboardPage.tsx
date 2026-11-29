@@ -1214,9 +1214,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           for (const sa of supaAtts as any[]) {
             if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
             if (
-              String(sa.event_id || '').startsWith('bph-nilai-') &&
+              !String(sa.id || '').startsWith('seed-') &&
               !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(sa.scanned_at || '') < '2026-11-29T02:00:00'
+              String(sa.scanned_at || '') < '2026-11-29T06:35:00'
             ) {
               continue;
             }
@@ -1227,9 +1227,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           localAllAtt = filterDeletedAttendances(
         localAllAtt.filter((a: any) => {
           if (
-            String(a.event_id || '').startsWith('bph-nilai-') &&
+            !String(a.id || '').startsWith('seed-') &&
             !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-            String(a.scanned_at || '') < '2026-11-29T02:00:00'
+            String(a.scanned_at || '') < '2026-11-29T06:35:00'
           ) {
             return false;
           }
@@ -1254,9 +1254,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       localAllAtt = filterDeletedAttendances(
         localAllAtt.filter((a: any) => {
           if (
-            String(a.event_id || '').startsWith('bph-nilai-') &&
+            !String(a.id || '').startsWith('seed-') &&
             !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-            String(a.scanned_at || '') < '2026-11-29T02:00:00'
+            String(a.scanned_at || '') < '2026-11-29T06:35:00'
           ) {
             return false;
           }

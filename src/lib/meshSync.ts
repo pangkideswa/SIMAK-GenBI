@@ -521,11 +521,11 @@ export function ensureMeshChannel(): ReturnType<typeof supabase.channel> {
           const current: any[] = raw ? JSON.parse(raw) : [];
           const existingIds = new Set(current.map((a) => a.id));
           for (const item of payload.attendances) {
-            // Abaikan data uji coba bph-nilai lama sebelum migrasi BPH terbaru
+            // Abaikan data uji coba lokal/bph-nilai lama sebelum cut-off bersih 2026-11-29T06:35:00Z
             if (
-              String(item.event_id || '').startsWith('bph-nilai-') &&
+              !String(item.id || '').startsWith('seed-') &&
               !String(item.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(item.scanned_at || '') < '2026-11-29T02:00:00'
+              String(item.scanned_at || '') < '2026-11-29T06:35:00'
             ) {
               continue;
             }
