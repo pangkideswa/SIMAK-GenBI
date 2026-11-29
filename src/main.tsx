@@ -7,7 +7,7 @@ import { registerSW } from 'virtual:pwa-register';
 
 // Migrasi otomatis cache lokal lama ke standar penilaian BPH & 60 anggota resmi (1x jalan)
 try {
-  const BPH_VERSION = '2026-bph-v8';
+  const BPH_VERSION = '2026-bph-v10';
   if (localStorage.getItem('simak_bph_schema_version') !== BPH_VERSION) {
     const staleKeys = [
       'simak_point_settings',
@@ -73,10 +73,11 @@ try {
 } catch {}
 
 // Registrasi Service Worker PWA agar terpasang sebagai WebAPK Standalone (tanpa address bar / icon browser)
-registerSW({
+const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
-    console.log('[SIMAK GENBI PWA] Versi baru tersedia.');
+    console.log('[SIMAK GENBI PWA] Versi baru tersedia, memperbarui otomatis...');
+    updateSW(true);
   },
   onOfflineReady() {
     console.log('[SIMAK GENBI PWA] Aplikasi siap bekerja secara offline.');

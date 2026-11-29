@@ -1143,15 +1143,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         const ov = fallbackOverrides[ev.id];
         return ov ? { ...ev, ...ov } : ev;
       });
+      const sameFallbackEv = (a: any, b: any) =>
+        a.id === b.id ||
+        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
+        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
       if (cloudList && cloudList.length > 0) {
         for (const ce of cloudList) {
-          if (!mergedFallback.some((e: any) => e.id === ce.id)) {
+          if (!mergedFallback.some((e: any) => sameFallbackEv(e, ce))) {
             mergedFallback.unshift(ce);
           }
         }
       }
       for (const [ovId, ovEv] of Object.entries(fallbackOverrides)) {
-        if (!mergedFallback.some((e: any) => e.id === ovId)) {
+        if (!mergedFallback.some((e: any) => e.id === ovId || sameFallbackEv(e, ovEv))) {
           mergedFallback.unshift(ovEv);
         }
       }

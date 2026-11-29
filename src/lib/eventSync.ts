@@ -497,19 +497,43 @@ export function filterDeletedAttendances<T extends { id: string }>(list: T[]): T
   }
 }
 
+export function deduplicateEvents(events: EventType[]): EventType[] {
+  const seenIds = new Set<string>();
+  const seenTokens = new Set<string>();
+  const seenTitles = new Set<string>();
+  const result: EventType[] = [];
+
+  for (const ev of events) {
+    if (!ev) continue;
+    const id = String(ev.id || '').trim();
+    const token = String(ev.qr_token || '').trim().toUpperCase();
+    const title = String(ev.title || '').trim().toLowerCase();
+
+    if (id && seenIds.has(id)) continue;
+    if (token && seenTokens.has(token)) continue;
+    if (title && seenTitles.has(title)) continue;
+
+    if (id) seenIds.add(id);
+    if (token) seenTokens.add(token);
+    if (title) seenTitles.add(title);
+    result.push(ev);
+  }
+  return result;
+}
+
 /**
  * Filter daftar event agar tidak menyertakan agenda yang sudah dihapus
  */
 export function filterDeletedEvents(events: EventType[]): EventType[] {
   try {
     const rawDel = localStorage.getItem(DELETED_EVENTS_KEY);
-    if (!rawDel) return events;
+    if (!rawDel) return deduplicateEvents(events);
     const delList: string[] = JSON.parse(rawDel);
-    if (!Array.isArray(delList) || delList.length === 0) return events;
+    if (!Array.isArray(delList) || delList.length === 0) return deduplicateEvents(events);
     const delSet = new Set(delList);
-    return events.filter((e) => !delSet.has(e.id));
+    return deduplicateEvents(events.filter((e) => !delSet.has(e.id)));
   } catch {
-    return events;
+    return deduplicateEvents(events);
   }
 }
 

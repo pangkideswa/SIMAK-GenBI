@@ -1537,7 +1537,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       const normalizedList = merged
         .filter((ev: any) => {
-          if (ev.is_active === false || ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
+          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
           if (ev.qr_token === 'GENBI-ZCZRB9') return false;
           if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
           return true;
@@ -1591,7 +1591,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       const normalizedList = merged
         .filter((ev: any) => {
-          if (ev.is_active === false || ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
+          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
           if (ev.qr_token === 'GENBI-ZCZRB9') return false;
           if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
           return true;
@@ -3778,6 +3778,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                         : 'Izin Diajukan'}
                                     </span>
                                   </span>
+                                ) : agenda.is_active === false ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold border border-slate-200">
+                                    <span>Sesi Ditutup</span>
+                                  </span>
                                 ) : (
                                   <button
                                     type="button"
@@ -4840,7 +4844,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     onChange={(e) => setSelectedEventId(e.target.value)}
                     className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                   >
-                    {events.map((ag) => (
+                    {events.filter((ag) => ag.is_active !== false).map((ag) => (
                       <option key={ag.id} value={ag.id}>
                         {ag.title} (+{ag.points} Poin)
                       </option>
