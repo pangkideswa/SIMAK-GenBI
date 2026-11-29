@@ -1077,41 +1077,54 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           console.warn('Gagal membaca presensi BPH dari Supabase:', dbErr);
         }
 
-        // B. Cek dari LocalStorage jika ada presensi lokal offline perangkat ini
-        const localAllRaw = localStorage.getItem('simak_all_attendances');
-        if (localAllRaw) {
-          const localAll = JSON.parse(localAllRaw);
-          const found = localAll
-            .filter(
-              (a: any) =>
-                (a.user_id === user.id || (cleanUserNpm && normalizeStudentId(a.npm || a.nim) === cleanUserNpm)) &&
-                a.status === 'hadir'
-            )
-            .map((a: any) => a.event_id);
-          bphAttList.push(...found);
+        // B. Cek dari LocalStorage, localAllAtt, & data resmi Excel (resolusi by ID maupun Judul Agenda)
+        const effectiveBphNpm = user.id === 'a1111111-1111-1111-1111-111111111111' ? '2405101088' : cleanUserNpm;
+        const pushMatchedEventIds = (evId?: string, evTitle?: string) => {
+          if (evId) bphAttList.push(evId);
+          const cleanTitle = String(evTitle || '').trim().toLowerCase();
+          for (const activeEv of finalActiveEvents) {
+            if (
+              (evId && activeEv.id === evId) ||
+              (cleanTitle && activeEv.title.trim().toLowerCase() === cleanTitle)
+            ) {
+              bphAttList.push(activeEv.id);
+            }
+          }
+        };
+
+        for (const a of localAllAtt) {
+          const itemNpm = normalizeStudentId(a.npm || a.nim || a.member_npm);
+          if (
+            (a.user_id === user.id || (effectiveBphNpm && itemNpm === effectiveBphNpm)) &&
+            (a.status === 'hadir' || a.status === 'delegasi') &&
+            a.verified !== false
+          ) {
+            pushMatchedEventIds(a.event_id, a.event_title);
+          }
         }
 
         const rawPersonal = localStorage.getItem(`simak_attendances_${user.id}`);
         if (rawPersonal) {
-          const personal = JSON.parse(rawPersonal);
-          const foundPersonal = personal
-            .filter((a: any) => a.status === 'hadir' || a.status === 'delegasi')
-            .map((a: any) => a.event_id);
-          bphAttList.push(...foundPersonal);
-        }
-
-        // Sertakan juga riwayat resmi Excel (DEFAULT_SEEDED_ATTENDANCES_60) untuk akun BPH aktif
-        const effectiveBphNpm = user.id === 'a1111111-1111-1111-1111-111111111111' ? '2405101088' : cleanUserNpm;
-        for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
-          if (
-            (sa.user_id === user.id || (effectiveBphNpm && sa.npm === effectiveBphNpm)) &&
-            (sa.status === 'hadir' || sa.status === 'delegasi')
-          ) {
-            bphAttList.push(sa.event_id);
+          const personal = filterDeletedAttendances(JSON.parse(rawPersonal) as any[]);
+          for (const a of personal) {
+            if ((a.status === 'hadir' || a.status === 'delegasi') && a.verified !== false) {
+              pushMatchedEventIds(a.event_id, a.event_title);
+            }
           }
         }
 
-        setBphAttendedEventIds((prev) => Array.from(new Set([...prev, ...bphAttList])));
+        const seededBphFiltered = filterDeletedAttendances(
+          DEFAULT_SEEDED_ATTENDANCES_60.filter(
+            (sa) =>
+              (sa.user_id === user.id || (effectiveBphNpm && sa.npm === effectiveBphNpm)) &&
+              (sa.status === 'hadir' || sa.status === 'delegasi')
+          )
+        );
+        for (const sa of seededBphFiltered) {
+          pushMatchedEventIds(sa.event_id, sa.event_title);
+        }
+
+        setBphAttendedEventIds(Array.from(new Set(bphAttList)));
       } catch {}
     } catch {
       let fallbackOverrides: Record<string, any> = {};

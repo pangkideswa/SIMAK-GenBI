@@ -34,7 +34,17 @@ export function App() {
               const ov = wl[cleanId];
               if (ov?.full_name) parsed.fullName = ov.full_name;
               if (ov?.division) parsed.division = ov.division;
-              if (ov?.role) parsed.role = ov.role;
+              // Jangan pernah turunkan role admin BPH / Ketua Umum (2405101088) menjadi member
+              const isBphAccount =
+                cleanId === '2405101088' ||
+                parsed.id === 'a1111111-1111-1111-1111-111111111111' ||
+                parsed.division === 'BPH' ||
+                ov?.division === 'BPH';
+              if (isBphAccount) {
+                parsed.role = 'admin';
+              } else if (ov?.role) {
+                parsed.role = ov.role;
+              }
             }
           } catch {}
         }
@@ -49,7 +59,20 @@ export function App() {
   });
 
   const [isInitializing, setIsInitializing] = useState(true);
-  const [adminViewMode, setAdminViewMode] = useState<'admin' | 'member'>('admin');
+  const [adminViewMode, setAdminViewModeState] = useState<'admin' | 'member'>(() => {
+    try {
+      const savedMode = sessionStorage.getItem('simak_admin_view_mode');
+      return savedMode === 'member' ? 'member' : 'admin';
+    } catch {
+      return 'admin';
+    }
+  });
+  const setAdminViewMode = (mode: 'admin' | 'member') => {
+    setAdminViewModeState(mode);
+    try {
+      sessionStorage.setItem('simak_admin_view_mode', mode);
+    } catch {}
+  };
   const [isVerifyingDoc, setIsVerifyingDoc] = useState(() => {
     return typeof window !== 'undefined' && window.location.search.includes('verify=doc');
   });
