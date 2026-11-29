@@ -7,7 +7,7 @@ import { registerSW } from 'virtual:pwa-register';
 
 // Migrasi otomatis cache lokal lama ke standar penilaian BPH & 60 anggota resmi (1x jalan)
 try {
-  const BPH_VERSION = '2026-bph-v10';
+  const BPH_VERSION = '2026-bph-v11';
   if (localStorage.getItem('simak_bph_schema_version') !== BPH_VERSION) {
     const staleKeys = [
       'simak_point_settings',
@@ -34,7 +34,8 @@ try {
         if (
           String(sess?.fullName || '').toLowerCase().includes('ahmad fauzi') ||
           sess?.npm === '2214100048' ||
-          sess?.id === 'a1111111-1111-1111-1111-111111111111'
+          sess?.id === 'a1111111-1111-1111-1111-111111111111' ||
+          (sess?.npm === '2414101078' && (sess?.division === 'BPH' || sess?.role === 'admin'))
         ) {
           if (sess?.role === 'superadmin') {
             sess.fullName = 'Super Admin';
