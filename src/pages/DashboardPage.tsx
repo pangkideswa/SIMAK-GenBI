@@ -1216,7 +1216,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             if (
               !String(sa.id || '').startsWith('seed-') &&
               !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(sa.scanned_at || '') < '2026-11-29T06:35:00'
+              String(sa.scanned_at || '') < '2026-11-30T07:00:00'
             ) {
               continue;
             }
@@ -1229,7 +1229,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           if (
             !String(a.id || '').startsWith('seed-') &&
             !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-            String(a.scanned_at || '') < '2026-11-29T06:35:00'
+            String(a.scanned_at || '') < '2026-11-30T07:00:00'
           ) {
             return false;
           }
@@ -1256,7 +1256,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           if (
             !String(a.id || '').startsWith('seed-') &&
             !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-            String(a.scanned_at || '') < '2026-11-29T06:35:00'
+            String(a.scanned_at || '') < '2026-11-30T07:00:00'
           ) {
             return false;
           }

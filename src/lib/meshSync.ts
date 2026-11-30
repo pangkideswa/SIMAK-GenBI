@@ -474,29 +474,18 @@ export function ensureMeshChannel(): ReturnType<typeof supabase.channel> {
   });
 
   // F. Handshake Sinkronisasi Penuh Saat Perangkat Baru Bergabung
+  // Catatan: Events, Attendances, Whitelist, & Evaluations bersumber langsung dari Supabase Cloud agar tab lama tidak meracuni tab baru
   meshChannel.on('broadcast', { event: 'REQUEST_STATE_SYNC' }, async () => {
     try {
-      const rawEvents = localStorage.getItem(EVENTS_OVERRIDES_KEY);
-      const rawAtt = localStorage.getItem(ALL_ATTENDANCES_KEY);
       const rawAwards = localStorage.getItem(AWARDS_STORAGE_KEY);
-      const rawEvals = localStorage.getItem('simak_evaluations_overrides');
-      const rawLeaderboard = localStorage.getItem('simak_leaderboard_cache');
-      const rawPointSettings = localStorage.getItem('simak_point_settings');
-      const rawWhitelist = localStorage.getItem('simak_whitelist_overrides');
       const rawPublish = localStorage.getItem('simak_leaderboard_published');
 
-      if (rawEvents || rawAtt || rawAwards || rawEvals || rawLeaderboard || rawPointSettings || rawWhitelist || rawPublish) {
+      if (rawAwards || rawPublish) {
         meshChannel?.send({
           type: 'broadcast',
           event: 'PROVIDE_STATE_SYNC',
           payload: {
-            events: rawEvents ? JSON.parse(rawEvents) : {},
-            attendances: rawAtt ? JSON.parse(rawAtt) : [],
             awards: rawAwards ? JSON.parse(rawAwards) : null,
-            evaluations: rawEvals ? JSON.parse(rawEvals) : null,
-            leaderboard: rawLeaderboard ? JSON.parse(rawLeaderboard) : null,
-            pointSettings: rawPointSettings ? JSON.parse(rawPointSettings) : null,
-            whitelist: rawWhitelist ? JSON.parse(rawWhitelist) : null,
             leaderboardPublish: rawPublish ? JSON.parse(rawPublish) : null,
           },
         });
@@ -506,38 +495,7 @@ export function ensureMeshChannel(): ReturnType<typeof supabase.channel> {
 
   meshChannel.on('broadcast', { event: 'PROVIDE_STATE_SYNC' }, ({ payload }) => {
     if (payload) {
-      if (payload.events && typeof payload.events === 'object') {
-        try {
-          const raw = localStorage.getItem(EVENTS_OVERRIDES_KEY);
-          const current = raw ? JSON.parse(raw) : {};
-          const merged = { ...payload.events, ...current };
-          localStorage.setItem(EVENTS_OVERRIDES_KEY, JSON.stringify(merged));
-          window.dispatchEvent(new CustomEvent('simak_full_sync_received'));
-        } catch {}
-      }
-      if (Array.isArray(payload.attendances) && payload.attendances.length > 0) {
-        try {
-          const raw = localStorage.getItem(ALL_ATTENDANCES_KEY);
-          const current: any[] = raw ? JSON.parse(raw) : [];
-          const existingIds = new Set(current.map((a) => a.id));
-          for (const item of payload.attendances) {
-            // Abaikan data uji coba lokal/bph-nilai lama sebelum cut-off bersih 2026-11-29T06:35:00Z
-            if (
-              !String(item.id || '').startsWith('seed-') &&
-              !String(item.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(item.scanned_at || '') < '2026-11-29T06:35:00'
-            ) {
-              continue;
-            }
-            if (!existingIds.has(item.id)) {
-              current.unshift(sanitizeMemberIdentity(item));
-            }
-          }
-          localStorage.setItem(ALL_ATTENDANCES_KEY, JSON.stringify(current));
-          window.dispatchEvent(new CustomEvent('simak_attendance_sync'));
-        } catch {}
-      }
-      // Abaikan whitelist/pointSettings/evaluations lama dari broadcast P2P karena Cloud Supabase adalah sumber utama
+      // Abaikan events/attendances/whitelist/evaluations lama dari broadcast P2P karena Cloud Supabase adalah sumber utama
       if (payload.awards && typeof payload.awards === 'object') {
         try {
           localStorage.setItem(AWARDS_STORAGE_KEY, JSON.stringify(payload.awards));
