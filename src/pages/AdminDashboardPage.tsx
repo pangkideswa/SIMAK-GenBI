@@ -626,7 +626,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         for (const item of cloudEvals as MemberEvaluation[]) {
           const key = normalizeStudentId(item.npm || item.nim) || item.user_id;
           if (key && officialNpmSet.has(key)) {
-            evalMap.set(key, { ...(evalMap.get(key) || {}), ...item });
+            const prev = evalMap.get(key);
+            if (prev) {
+              evalMap.set(key, {
+                ...prev,
+                total_points: item.total_points ?? prev.total_points,
+                attendance_percentage: item.attendance_percentage ?? prev.attendance_percentage,
+                predicate: item.predicate || prev.predicate,
+                avatar_url: item.avatar_url || prev.avatar_url,
+              });
+            }
           }
         }
       }
@@ -4180,7 +4189,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 <div>
                                   <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
                                     <span>{ev.full_name}</span>
-                                    {ev.role === 'admin' && (
+                                    {(ev.role === 'admin' || ev.division === 'BPH') && (
                                       <span className="px-1.5 py-0.2 rounded bg-purple-100 text-purple-700 border border-purple-200 text-[9px] font-black uppercase">
                                         BPH
                                       </span>

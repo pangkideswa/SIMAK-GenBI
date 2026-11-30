@@ -36,8 +36,8 @@ export function isSuperAdminAccount(userOrItem: any): boolean {
  */
 export function purgeSuperAdminFromCache(): void {
   try {
-    // 0. Migrasi Cache Sekali Pakai (2026-11-29-bph-v3): bersihkan sisa uji coba lama (poin 1500, 64 anggota, Ahmad Fauzi, agenda lama)
-    const TARGET_CACHE_VERSION = '2026-11-29-bph-v3';
+    // 0. Migrasi Cache Sekali Pakai (2026-11-30-bph-v4): bersihkan sisa uji coba lama & cache /api/evaluations
+    const TARGET_CACHE_VERSION = '2026-11-30-bph-v4';
     try {
       if (localStorage.getItem('simak_cache_version') !== TARGET_CACHE_VERSION) {
         localStorage.removeItem(EVALUATIONS_OVERRIDES_KEY);
@@ -50,6 +50,16 @@ export function purgeSuperAdminFromCache(): void {
         localStorage.removeItem('simak_eval_c3333333-3333-3333-3333-333333333333');
         localStorage.removeItem('simak_attendances_a1111111-1111-1111-1111-111111111111');
         localStorage.removeItem('simak_attendances_2414101078');
+        try {
+          const rawWl = localStorage.getItem('simak_whitelist_overrides');
+          if (rawWl) {
+            const wl = JSON.parse(rawWl);
+            delete wl['2414101078'];
+            delete wl['2405101088'];
+            delete wl['2414101058'];
+            localStorage.setItem('simak_whitelist_overrides', JSON.stringify(wl));
+          }
+        } catch {}
         localStorage.setItem('simak_cache_version', TARGET_CACHE_VERSION);
       }
     } catch {}

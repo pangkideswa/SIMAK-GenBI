@@ -150,27 +150,7 @@ export async function fetchEvaluationsCloud(): Promise<any[] | null> {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
-          try {
-            const raw = localStorage.getItem('simak_evaluations_overrides');
-            const currentOv = raw ? JSON.parse(raw) : {};
-            let changed = false;
-            for (const ev of data) {
-              if (ev && (ev.user_id || ev.npm || ev.nim)) {
-                const key = ev.npm || ev.nim || ev.user_id;
-                const safeEv = sanitizeMemberIdentity(ev);
-                safeEv.total_points = Math.max(0, safeEv.total_points || 0);
-                currentOv[key] = {
-                  ...currentOv[key],
-                  ...safeEv,
-                };
-                changed = true;
-              }
-            }
-            if (changed) {
-              localStorage.setItem('simak_evaluations_overrides', JSON.stringify(currentOv));
-            }
-          } catch {}
-          return data;
+          return data.map((ev) => sanitizeMemberIdentity(ev));
         }
       }
     } catch {}
