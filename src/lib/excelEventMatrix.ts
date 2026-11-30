@@ -594,6 +594,24 @@ export const EXCEL_EVENT_MATRIX: Record<string, { k: boolean[]; d: boolean[]; s:
       "hadir"
     ]
   },
+  "2405101098": {
+    "k": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
   "2406101018": {
     "k": [
       true,
@@ -624,6 +642,24 @@ export const EXCEL_EVENT_MATRIX: Record<string, { k: boolean[]; d: boolean[]; s:
       true,
       true,
       false
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
+  "2406101032": {
+    "k": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
     ],
     "s": [
       "hadir",
@@ -684,6 +720,96 @@ export const EXCEL_EVENT_MATRIX: Record<string, { k: boolean[]; d: boolean[]; s:
       "hadir"
     ]
   },
+  "2414101019": {
+    "k": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
+  "2414101033": {
+    "k": [
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
+  "2414101039": {
+    "k": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
+  "2414101058": {
+    "k": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      null
+    ]
+  },
+  "2414101078": {
+    "k": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "d": [
+      true,
+      false,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
   "2418101004": {
     "k": [
       true,
@@ -708,6 +834,24 @@ export const EXCEL_EVENT_MATRIX: Record<string, { k: boolean[]; d: boolean[]; s:
       true,
       true,
       false,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
+  "2418101006": {
+    "k": [
+      true,
+      true,
+      true,
+      true,
       true
     ],
     "d": [
@@ -846,6 +990,24 @@ export const EXCEL_EVENT_MATRIX: Record<string, { k: boolean[]; d: boolean[]; s:
       "hadir"
     ]
   },
+  "2418101033": {
+    "k": [
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "d": [
+      true,
+      true,
+      true
+    ],
+    "s": [
+      "hadir",
+      "hadir"
+    ]
+  },
   "2421101013": {
     "k": [
       true,
@@ -900,171 +1062,9 @@ export const EXCEL_EVENT_MATRIX: Record<string, { k: boolean[]; d: boolean[]; s:
       "hadir"
     ]
   },
-  "2.521101017E9": {
+  "2521101017": {
     "k": [
       true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.405101098E9": {
-    "k": [
-      true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.418101033E9": {
-    "k": [
-      true,
-      true,
-      true,
-      false,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.414101019E9": {
-    "k": [
-      true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.418101006E9": {
-    "k": [
-      true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.414101058E9": {
-    "k": [
-      true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      null
-    ]
-  },
-  "2.406101032E9": {
-    "k": [
-      true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.414101033E9": {
-    "k": [
-      true,
-      true,
-      true,
-      false,
-      true
-    ],
-    "d": [
-      true,
-      true,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.414101078E9": {
-    "k": [
-      true,
-      true,
-      true,
-      true,
-      true
-    ],
-    "d": [
-      true,
-      false,
-      true
-    ],
-    "s": [
-      "hadir",
-      "hadir"
-    ]
-  },
-  "2.414101039E9": {
-    "k": [
-      false,
       true,
       true,
       true,
