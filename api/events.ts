@@ -43,19 +43,36 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'POST') {
     const payload = req.body;
-    if (payload && payload.action === 'save' && payload.event) {
-      const idx = eventsMemory.findIndex((e) => e.id === payload.event.id);
-      if (idx >= 0) {
-        eventsMemory[idx] = { ...eventsMemory[idx], ...payload.event };
-      } else {
-        eventsMemory.unshift(payload.event);
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      if (payload.action === 'save' && payload.event && typeof payload.event === 'object' && typeof payload.event.id === 'string') {
+        const ev = payload.event;
+        const safeEvent = {
+          id: ev.id.slice(0, 80),
+          title: typeof ev.title === 'string' ? ev.title.slice(0, 160) : 'Agenda',
+          category: typeof ev.category === 'string' ? ev.category.slice(0, 40) : 'Rutin',
+          event_date: typeof ev.event_date === 'string' ? ev.event_date.slice(0, 40) : new Date().toISOString(),
+          points: typeof ev.points === 'number' && Number.isFinite(ev.points) ? Math.max(0, Math.round(ev.points)) : 100,
+          qr_token: typeof ev.qr_token === 'string' ? ev.qr_token.slice(0, 60) : '',
+          is_active: typeof ev.is_active === 'boolean' ? ev.is_active : true,
+          require_location: Boolean(ev.require_location),
+          target_lat: typeof ev.target_lat === 'number' ? ev.target_lat : -6.8362,
+          target_lng: typeof ev.target_lng === 'number' ? ev.target_lng : 108.2275,
+          radius_meters: typeof ev.radius_meters === 'number' ? Math.max(10, Math.min(10000, ev.radius_meters)) : 250,
+          created_at: typeof ev.created_at === 'string' ? ev.created_at.slice(0, 40) : new Date().toISOString(),
+        };
+        const idx = eventsMemory.findIndex((e) => e.id === safeEvent.id);
+        if (idx >= 0) {
+          eventsMemory[idx] = { ...eventsMemory[idx], ...safeEvent };
+        } else {
+          eventsMemory.unshift(safeEvent);
+        }
+      } else if (payload.action === 'delete' && typeof payload.eventId === 'string') {
+        eventsMemory = eventsMemory.filter((e) => e.id !== payload.eventId);
+      } else if (payload.action === 'toggleLock' && typeof payload.eventId === 'string' && typeof payload.nextStatus === 'boolean') {
+        eventsMemory = eventsMemory.map((e) =>
+          e.id === payload.eventId ? { ...e, is_active: payload.nextStatus } : e
+        );
       }
-    } else if (payload && payload.action === 'delete' && payload.eventId) {
-      eventsMemory = eventsMemory.filter((e) => e.id !== payload.eventId);
-    } else if (payload && payload.action === 'toggleLock' && payload.eventId) {
-      eventsMemory = eventsMemory.map((e) =>
-        e.id === payload.eventId ? { ...e, is_active: payload.nextStatus } : e
-      );
     }
     return res.status(200).json({ success: true, count: eventsMemory.length });
   }

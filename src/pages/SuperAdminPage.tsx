@@ -949,10 +949,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
         </span>
       );
     }
-    if (m.role === 'admin') {
+    if (m.role === 'admin' || m.division === 'BPH') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-black">
-          <Shield className="w-3 h-3 text-blue-400" />
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-400/40 text-[10px] font-bold">
+          <Shield className="w-3 h-3 text-purple-400" />
           <span>{jab || 'BPH'}</span>
         </span>
       );
@@ -1036,14 +1036,15 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <h1 className="text-xs sm:text-base font-black tracking-tight text-white flex items-center gap-1">
-                  <span>SIMAK GENBI</span>
-                  <span className="bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-500 bg-clip-text text-transparent font-black tracking-wider flex items-center gap-0.5">
-                    • SUPER ADMIN <Crown className="w-3 h-3 text-amber-400 inline" />
+                <h1 className="text-xs sm:text-base font-extrabold tracking-tight text-white flex items-center gap-1">
+                  <span>SIMAK</span>
+                  <span className="text-blue-400">GENBI</span>
+                  <span className="text-amber-400 font-bold tracking-wide flex items-center gap-1">
+                    &bull; Super Admin <Crown className="w-3 h-3 text-amber-400 inline" />
                   </span>
                 </h1>
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[8px] sm:text-[10px] font-black uppercase tracking-wider shrink-0">
-                  ROOT SYSTEM
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[9px] sm:text-[10px] font-bold tracking-wide shrink-0">
+                  Root System
                 </span>
               </div>
               <p className="text-[9px] sm:text-[11px] text-slate-400 font-medium truncate max-w-full">
@@ -1054,7 +1055,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-950/50 border border-blue-800/40 text-xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
               <span className="text-[11px] font-mono text-blue-200">Online</span>
             </div>
 
@@ -1712,12 +1713,12 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                       Status Publikasi Leaderboard Anggota
                     </h3>
                     {leaderboardPublish.isPublished ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black">
-                        ✓ Terbit ke Anggota
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold">
+                        Terbit ke Anggota
                       </span>
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-black">
-                        🔒 Dirahasiakan (Draft Internal)
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold">
+                        Dirahasiakan (Draft Internal)
                       </span>
                     )}
                   </div>
@@ -2115,7 +2116,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
 
               <div className="p-3 rounded-2xl bg-blue-950/40 border border-blue-800/40 text-[11px] text-blue-200">
-                💡 <strong>Sinkronisasi Realtime:</strong> Jika periode ini diset aktif, dropdown periode di Admin BPH dan profil seluruh anggota akan otomatis berpindah ke periode ini seketika.
+                <strong>Sinkronisasi Realtime:</strong> Jika periode ini diset aktif, dropdown periode di Admin BPH dan profil seluruh anggota akan otomatis berpindah ke periode ini seketika.
               </div>
 
               <div className="pt-2 flex gap-2">
@@ -2242,9 +2243,9 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   onChange={(e) => setEditRole(e.target.value as Role)}
                   className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-amber-300 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
                 >
-                  <option value="admin">🛡️ BPH (Akses Penuh Manajemen Presensi & Rekap)</option>
-                  <option value="kadiv">Kepala Divisi (Kadiv - Akses Rekap & Verifikasi Divisi)</option>
-                  <option value="member">👤 Anggota (Akses Presensi & Kartu Anggota)</option>
+                  <option value="admin">BPH (Akses Penuh Manajemen Presensi &amp; Rekap)</option>
+                  <option value="kadiv">Kepala Divisi (Kadiv - Akses Rekap &amp; Verifikasi Divisi)</option>
+                  <option value="member">Anggota (Akses Presensi &amp; Kartu Anggota)</option>
                 </select>
               </div>
 
@@ -2296,7 +2297,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
 
               <div className="p-3 rounded-2xl bg-blue-950/40 border border-blue-800/40 text-[11px] text-blue-200">
-                💡 <strong>Sinkronisasi Universal:</strong> Perubahan nama, divisi, dan jabatan ini langsung tersinkronkan seketika ke Whitelist SK, Leaderboard/Podium, Rapor Anggota, dan profil pengguna.
+                <strong>Sinkronisasi Universal:</strong> Perubahan nama, divisi, dan jabatan ini langsung tersinkronkan seketika ke Whitelist SK, Leaderboard/Podium, Rapor Anggota, dan profil pengguna.
               </div>
 
               <div className="pt-2 flex gap-2">
@@ -2399,9 +2400,9 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                       onChange={(e) => setNewJabatanRole(e.target.value as any)}
                       className="px-2 py-2 text-xs bg-slate-900 border border-slate-700 rounded-xl text-white font-bold"
                     >
-                      <option value="admin">🛡️ Akses BPH</option>
+                      <option value="admin">Akses BPH</option>
                       <option value="kadiv">Akses Kadiv</option>
-                      <option value="member">👤 Akses Anggota</option>
+                      <option value="member">Akses Anggota</option>
                     </select>
                     <button
                       type="submit"
@@ -2676,7 +2677,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
 
               <div className="p-3 rounded-2xl bg-amber-950/30 border border-amber-800/40 text-[11px] text-amber-200">
-                💡 Poin yang Anda tetapkan akan langsung disinkronkan ke kartu profil anggota, Leaderboard, dan rekap evaluasi secara instan.
+                Poin yang Anda tetapkan akan langsung disinkronkan ke kartu profil anggota, Leaderboard, dan rekap evaluasi secara instan.
               </div>
 
               <div className="pt-2 flex gap-2">

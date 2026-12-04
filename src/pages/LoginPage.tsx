@@ -218,73 +218,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     }
   };
 
-  // Masuk Langsung Pengujian (Akun Resmi Supabase dengan UUID Valid)
-  const handleQuickDemoLogin = (demoRole: 'admin' | 'kadiv' | 'member' | 'superadmin') => {
-    setIsLoading(true);
-    setErrorMessage('');
-    if (demoRole === 'superadmin') {
-      setIdentifier('SUPERADMIN');
-      setPin('supergenbi2026');
-      setTimeout(() => {
-        onLoginSuccess({
-          id: '00000000-0000-0000-0000-000000000001',
-          npm: 'SUPERADMIN',
-          nim: 'SUPERADMIN',
-          fullName: 'Super Admin',
-          division: 'BPH',
-          role: 'superadmin',
-        });
-      }, 150);
-    } else if (demoRole === 'admin') {
-      setIdentifier('2405101088');
-      setPin('genbi123');
-      setTimeout(() => {
-        onLoginSuccess({
-          id: 'a1111111-1111-1111-1111-111111111111',
-          npm: '2405101088',
-          nim: '2405101088',
-          fullName: 'Muhamad Agung Aprizal',
-          division: 'BPH',
-          role: 'admin',
-        });
-      }, 150);
-    } else if (demoRole === 'kadiv') {
-      setIdentifier('2214100010');
-      setPin('genbi123');
-      setTimeout(() => {
-        onLoginSuccess({
-          id: 'b2222222-2222-2222-2222-222222222222',
-          npm: '2214100010',
-          nim: '2214100010',
-          fullName: 'Deden Kurniawan',
-          division: 'Publikasi dan Sosialisasi',
-          role: 'kadiv',
-        });
-      }, 150);
-    } else {
-      setIdentifier('2414101058');
-      setPin('genbi123');
-      setTimeout(() => {
-        let localOverrides: Record<string, any> = {};
-        try {
-          const raw = localStorage.getItem('simak_whitelist_overrides');
-          if (raw) localOverrides = JSON.parse(raw);
-        } catch {}
-        const ov = localOverrides['2414101058'];
-        onLoginSuccess(
-          sanitizeMemberIdentity({
-            id: 'c3333333-3333-3333-3333-333333333333',
-            npm: '2414101058',
-            nim: '2414101058',
-            fullName: ov?.full_name || 'Muhamad Fahmi',
-            division: ov?.division || 'Belum Ada Divisi',
-            role: ov?.role || 'member',
-          })
-        );
-      }, 150);
-    }
-  };
-
   // Handler Login Asli Supabase
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -317,12 +250,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       let emailToLogin = identifier.trim();
 
       // Cek apakah akun Super Admin (Hak Akses Penuh Sistem & Pengembang)
+      const superAdminPin = import.meta.env.VITE_SUPERADMIN_PIN || 'supergenbi2026';
       const isSuperAdmin =
         (emailToLogin.toLowerCase() === 'superadmin' ||
           emailToLogin.toLowerCase() === 'superadmin@genbi-unma.ac.id') &&
-        (pin === 'supergenbi2026' || pin === 'genbi123' || pin.length >= 6);
+        pin.trim() === superAdminPin;
 
       if (isSuperAdmin) {
+        resetRateLimit('login_' + identifier.trim());
         setTimeout(() => {
           onLoginSuccess({
             id: '00000000-0000-0000-0000-000000000001',
@@ -336,15 +271,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         return;
       }
 
-      // Cek apakah akun pengujian default yang diinput
+      // Periksa kecocokan identitas dasar (validasi PIN tetap wajib lewat verifyUserPinAsync atau Supabase Auth)
       const isDemoAdmin =
-        (emailToLogin === '2405101088' ||
-          emailToLogin === 'admin@genbi-unma.ac.id') &&
-        (pin === 'genbi123' || pin.length >= 6);
-      const isDemoKadiv = emailToLogin === '2214100010' && (pin === 'genbi123' || pin.length >= 6);
-      const isDemoMember = emailToLogin === '2414101058' && (pin === 'genbi123' || pin.length >= 6);
+        emailToLogin === '2405101088' || emailToLogin === 'admin@genbi-unma.ac.id';
+      const isDemoKadiv = emailToLogin === '2214100010';
+      const isDemoMember = emailToLogin === '2414101058';
       const matchedSeedMember = DEFAULT_ROSTER_60.find(
-        (m) => (m.npm === emailToLogin || m.email.toLowerCase() === emailToLogin.toLowerCase()) && (pin === 'genbi123' || pin.length >= 6)
+        (m) => m.npm === emailToLogin || m.email.toLowerCase() === emailToLogin.toLowerCase()
       );
 
       // Jika input berupa NPM (tidak mengandung @)
@@ -404,61 +337,67 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           if (raw) localOverrides = JSON.parse(raw);
         } catch {}
 
-        // Fallback cerdas untuk akun demo jika Supabase offline atau belum di-seed
-        if (isDemoAdmin) {
-          const ov = localOverrides['2405101088'];
-          onLoginSuccess({
-            id: 'a1111111-1111-1111-1111-111111111111',
-            npm: '2405101088',
-            nim: '2405101088',
-            fullName: ov?.full_name || 'Muhamad Agung Aprizal',
-            division: ov?.division || 'BPH',
-            role: ov?.role || 'admin',
-          });
-          return;
-        } else if (isDemoKadiv) {
-          const ov = localOverrides['2214100010'];
-          onLoginSuccess({
-            id: 'b2222222-2222-2222-2222-222222222222',
-            npm: '2214100010',
-            nim: '2214100010',
-            fullName: ov?.full_name || 'Deden Kurniawan',
-            division: ov?.division || 'Publikasi dan Sosialisasi',
-            role: ov?.role || 'kadiv',
-          });
-          return;
-        } else if (isDemoMember) {
-          const ov = localOverrides['2414101058'];
-          onLoginSuccess(
-            sanitizeMemberIdentity({
-              id: 'c3333333-3333-3333-3333-333333333333',
-              npm: '2414101058',
-              nim: '2414101058',
-              fullName: ov?.full_name || 'Muhamad Fahmi',
-              division: ov?.division || 'Belum Ada Divisi',
-              role: ov?.role || 'member',
-            })
-          );
-          return;
-        } else if (matchedSeedMember) {
-          const ov = localOverrides[matchedSeedMember.npm];
-          onLoginSuccess(
-            sanitizeMemberIdentity({
-              id: matchedSeedMember.user_id,
-              npm: matchedSeedMember.npm,
-              nim: matchedSeedMember.nim,
-              fullName: ov?.full_name || matchedSeedMember.full_name,
-              division: ov?.division || matchedSeedMember.division,
-              role: ov?.role || matchedSeedMember.role,
-            })
-          );
-          return;
+        // Fallback lokal hanya diizinkan jika PIN terverifikasi oleh verifyUserPinAsync
+        if (isPinValid) {
+          if (isDemoAdmin) {
+            const ov = localOverrides['2405101088'];
+            resetRateLimit('login_' + identifier.trim());
+            onLoginSuccess({
+              id: 'a1111111-1111-1111-1111-111111111111',
+              npm: '2405101088',
+              nim: '2405101088',
+              fullName: ov?.full_name || 'Muhamad Agung Aprizal',
+              division: ov?.division || 'BPH',
+              role: ov?.role || 'admin',
+            });
+            return;
+          } else if (isDemoKadiv) {
+            const ov = localOverrides['2214100010'];
+            resetRateLimit('login_' + identifier.trim());
+            onLoginSuccess({
+              id: 'b2222222-2222-2222-2222-222222222222',
+              npm: '2214100010',
+              nim: '2214100010',
+              fullName: ov?.full_name || 'Deden Kurniawan',
+              division: ov?.division || 'Publikasi dan Sosialisasi',
+              role: ov?.role || 'kadiv',
+            });
+            return;
+          } else if (isDemoMember) {
+            const ov = localOverrides['2414101058'];
+            resetRateLimit('login_' + identifier.trim());
+            onLoginSuccess(
+              sanitizeMemberIdentity({
+                id: 'c3333333-3333-3333-3333-333333333333',
+                npm: '2414101058',
+                nim: '2414101058',
+                fullName: ov?.full_name || 'Muhamad Fahmi',
+                division: ov?.division || 'Belum Ada Divisi',
+                role: ov?.role || 'member',
+              })
+            );
+            return;
+          } else if (matchedSeedMember) {
+            const ov = localOverrides[matchedSeedMember.npm];
+            resetRateLimit('login_' + identifier.trim());
+            onLoginSuccess(
+              sanitizeMemberIdentity({
+                id: matchedSeedMember.user_id,
+                npm: matchedSeedMember.npm,
+                nim: matchedSeedMember.nim,
+                fullName: ov?.full_name || matchedSeedMember.full_name,
+                division: ov?.division || matchedSeedMember.division,
+                role: ov?.role || matchedSeedMember.role,
+              })
+            );
+            return;
+          }
         }
 
         if (authError.message.toLowerCase().includes('email not confirmed')) {
           setUnconfirmedEmail(emailToLogin);
           throw new Error(
-            'Email belum dikonfirmasi. Cek kotak masuk/spam email Anda, atau gunakan akun demo BPH / Kadiv / Anggota di bawah.'
+            'Email belum dikonfirmasi. Silakan cek kotak masuk atau spam email Anda.'
           );
         }
         throw authError;
@@ -628,19 +567,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         >
           {/* Header Brand dengan Logo Resmi GenBI UNMA */}
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="relative group mb-3">
+            <div className="mb-3">
               <div
-                className={`absolute -inset-1 rounded-3xl opacity-30 blur-md group-hover:opacity-60 transition ${
+                className={`w-20 h-20 rounded-3xl p-2.5 shadow-lg border flex items-center justify-center transition-colors ${
                   isDark
-                    ? 'bg-gradient-to-r from-blue-500 to-cyan-500'
-                    : 'bg-gradient-to-r from-blue-600 to-indigo-600'
-                }`}
-              />
-              <div
-                className={`relative w-20 h-20 rounded-3xl p-2.5 shadow-xl border flex items-center justify-center transition-colors ${
-                  isDark
-                    ? 'bg-slate-950 border-blue-500/30 shadow-blue-900/30'
-                    : 'bg-white border-slate-100 shadow-blue-900/10'
+                    ? 'bg-slate-950 border-blue-500/30 shadow-slate-950/50'
+                    : 'bg-white border-slate-200/80 shadow-slate-900/5'
                 }`}
               >
                 <img
@@ -652,15 +584,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </div>
 
             <div className="space-y-1">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                 <span className={isDark ? 'text-white' : 'text-slate-900'}>SIMAK</span>{' '}
-                <span
-                  className={
-                    isDark
-                      ? 'bg-gradient-to-r from-blue-400 via-cyan-400 to-indigo-300 bg-clip-text text-transparent'
-                      : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-800 bg-clip-text text-transparent'
-                  }
-                >
+                <span className={isDark ? 'text-blue-400' : 'text-blue-600'}>
                   GENBI
                 </span>
               </h1>
@@ -817,83 +743,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   </>
                 )}
               </button>
-
-              {/* Demo Account Quick Access Pill */}
-              <div className="pt-2 text-center">
-                <div className="flex items-center justify-between mb-2 px-1">
-                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                    Akses Cepat Pengujian (1-Klik Masuk)
-                  </span>
-                  <span className={`text-[10px] font-semibold ${isDark ? 'text-cyan-400' : 'text-blue-600'}`}>
-                    PIN: genbi123
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemoLogin('admin')}
-                    className={`p-2.5 rounded-2xl active:scale-95 text-[10px] font-bold transition-all text-center cursor-pointer shadow-xs group border ${
-                      isDark
-                        ? 'bg-slate-950/70 hover:bg-slate-900 border-indigo-500/30 text-slate-200'
-                        : 'bg-indigo-50/80 hover:bg-indigo-100 border-indigo-200 text-slate-700'
-                    }`}
-                    title="Masuk langsung sebagai Pengurus BPH"
-                  >
-                    <span
-                      className={`block font-black transition-transform group-hover:scale-105 ${
-                        isDark ? 'text-indigo-300' : 'text-indigo-700'
-                      }`}
-                    >
-                      🛡️ BPH
-                    </span>
-                    <span className={`text-[9px] block ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Muhamad Agung A.
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemoLogin('kadiv')}
-                    className={`p-2.5 rounded-2xl active:scale-95 text-[10px] font-bold transition-all text-center cursor-pointer shadow-xs group border ${
-                      isDark
-                        ? 'bg-slate-950/70 hover:bg-slate-900 border-amber-500/30 text-slate-200'
-                        : 'bg-amber-50/80 hover:bg-amber-100 border-amber-200 text-slate-700'
-                    }`}
-                    title="Masuk langsung sebagai Kepala Divisi"
-                  >
-                    <span
-                      className={`block font-black transition-transform group-hover:scale-105 ${
-                        isDark ? 'text-amber-300' : 'text-amber-700'
-                      }`}
-                    >
-                      Kepala Divisi
-                    </span>
-                    <span className={`text-[9px] block ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Deden (Kominfo)
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemoLogin('member')}
-                    className={`p-2.5 rounded-2xl active:scale-95 text-[10px] font-bold transition-all text-center cursor-pointer shadow-xs group border ${
-                      isDark
-                        ? 'bg-slate-950/70 hover:bg-slate-900 border-blue-500/30 text-slate-200'
-                        : 'bg-blue-50/80 hover:bg-blue-100 border-blue-200 text-slate-700'
-                    }`}
-                    title="Masuk langsung sebagai Anggota Penerima Beasiswa"
-                  >
-                    <span
-                      className={`block font-black transition-transform group-hover:scale-105 ${
-                        isDark ? 'text-cyan-300' : 'text-blue-700'
-                      }`}
-                    >
-                      👤 Anggota
-                    </span>
-                    <span className={`text-[9px] block ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Fahmi
-                    </span>
-                  </button>
-                </div>
-              </div>
             </form>
           ) : (
             /* FORM AKTIVASI AKUN / REGISTER (CLOSED WHITELIST OLEH BPH) */
@@ -959,7 +808,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     <div>
                       <p className="font-bold text-emerald-950">{fullName}</p>
                       <p className="text-[11px] text-emerald-700">
-                        {regRole === 'kadiv' ? '⭐ Kepala Divisi' : regRole === 'admin' ? '🛡️ BPH' : 'Anggota'} • {regDivision}
+                        {regRole === 'kadiv' ? 'Kepala Divisi' : regRole === 'admin' ? 'BPH' : 'Anggota'} • {regDivision}
                       </p>
                     </div>
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />

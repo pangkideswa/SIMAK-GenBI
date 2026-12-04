@@ -42,31 +42,35 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'POST') {
     const rawBody = req.body;
-    if (rawBody && typeof rawBody === 'object') {
-      const payload = rawBody.evaluation || rawBody;
+    if (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)) {
+      const payload = rawBody.evaluation && typeof rawBody.evaluation === 'object' ? rawBody.evaluation : rawBody;
       const targetNpm = String(payload.npm || payload.nim || payload.user_id || '').trim().toLowerCase();
-      if (targetNpm) {
-        // Skala poin maksimal 100
-        if (typeof payload.total_points === 'number') {
-          payload.total_points = Math.min(100, Math.max(0, payload.total_points));
-        }
-        // Sanitasi identitas demo
-        const rawName = String(payload.full_name || payload.fullName || '').toLowerCase();
-        if (rawName.includes('pangki') || targetNpm === '2414101078') {
-          payload.full_name = 'Ahmad Fauzi';
-          payload.fullName = 'Ahmad Fauzi';
-          payload.avatar_url = null;
-        }
+      if (targetNpm && !['__proto__', 'constructor', 'prototype'].includes(targetNpm)) {
+        const safePayload: Record<string, any> = {
+          user_id: typeof payload.user_id === 'string' ? payload.user_id.slice(0, 80) : undefined,
+          npm: typeof payload.npm === 'string' ? payload.npm.replace(/\D/g, '').slice(0, 20) : undefined,
+          nim: typeof payload.nim === 'string' ? payload.nim.replace(/\D/g, '').slice(0, 20) : undefined,
+          total_points: typeof payload.total_points === 'number' && Number.isFinite(payload.total_points)
+            ? Math.max(0, Math.round(payload.total_points))
+            : undefined,
+          total_hadir: typeof payload.total_hadir === 'number' ? Math.max(0, Math.round(payload.total_hadir)) : undefined,
+          total_izin: typeof payload.total_izin === 'number' ? Math.max(0, Math.round(payload.total_izin)) : undefined,
+          total_sakit: typeof payload.total_sakit === 'number' ? Math.max(0, Math.round(payload.total_sakit)) : undefined,
+          total_alfa: typeof payload.total_alfa === 'number' ? Math.max(0, Math.round(payload.total_alfa)) : undefined,
+          attendance_percentage: typeof payload.attendance_percentage === 'number' ? Math.min(100, Math.max(0, payload.attendance_percentage)) : undefined,
+          predicate: typeof payload.predicate === 'string' ? payload.predicate.slice(0, 40) : undefined,
+        };
+        Object.keys(safePayload).forEach((k) => safePayload[k] === undefined && delete safePayload[k]);
 
         const idx = evaluationsMemory.findIndex(
           (m) =>
             String(m.npm || m.nim || '').trim().toLowerCase() === targetNpm ||
-            m.user_id === payload.user_id
+            (safePayload.user_id && m.user_id === safePayload.user_id)
         );
         if (idx >= 0) {
-          evaluationsMemory[idx] = { ...evaluationsMemory[idx], ...payload };
-        } else {
-          evaluationsMemory.push(payload);
+          evaluationsMemory[idx] = { ...evaluationsMemory[idx], ...safePayload };
+        } else if (safePayload.npm || safePayload.user_id) {
+          evaluationsMemory.push(safePayload);
         }
         evaluationsMemory.sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
       }

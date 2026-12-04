@@ -7,10 +7,12 @@ import {
   Pencil,
   X,
   RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 import {
   getMubesAwardsState,
   toggleAwardsPublish,
+  toggleVotingOpen,
   setCategoryWinner,
   resetBphVotes,
   initMubesAwardsRealtime,
@@ -76,6 +78,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
   const winnersMap = safeState.winners || DEFAULT_MUBES_AWARDS.winners;
 
   const [isTogglingPublish, setIsTogglingPublish] = useState(false);
+  const [showPublishMenu, setShowPublishMenu] = useState(false);
 
   useEffect(() => {
     const handleSync = () => setAwardsState(getMubesAwardsState());
@@ -91,16 +94,38 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
     };
   }, []);
 
-  const handleTogglePublish = async () => {
+  const handleToggleVotingOnly = async (openNext?: boolean) => {
     setIsTogglingPublish(true);
+    setShowPublishMenu(false);
     try {
-      const nextState = await toggleAwardsPublish();
+      const nextState = await toggleVotingOpen(openNext);
+      setAwardsState(nextState);
+      if (onToast) {
+        onToast(
+          nextState.isVotingOpen
+            ? 'Voting BPH Terbaik resmi DIBUKA untuk anggota & tersinkron ke cloud.'
+            : 'Sesi Voting BPH Terbaik telah ditutup.',
+          'success'
+        );
+      }
+    } catch {
+      if (onToast) onToast('Gagal menyinkronkan status voting ke server cloud.', 'error');
+    } finally {
+      setIsTogglingPublish(false);
+    }
+  };
+
+  const handlePublishAction = async (publishNext: boolean, alsoOpenVoting?: boolean) => {
+    setIsTogglingPublish(true);
+    setShowPublishMenu(false);
+    try {
+      const nextState = await toggleAwardsPublish(publishNext, bphCandidates, { alsoOpenVoting });
       setAwardsState(nextState);
       if (onToast) {
         onToast(
           nextState.isPublished
-            ? '🎉 Penghargaan Mubes resmi DITERBITKAN ke seluruh anggota & tersinkron ke cloud!'
-            : 'Status Penghargaan Mubes dikembalikan ke DRAFT (Rahasia BPH).',
+            ? 'Hall of Fame Penghargaan Mubes resmi DITERBITKAN ke seluruh anggota.'
+            : 'Status Penghargaan Mubes dikembalikan ke Draft Rahasia BPH.',
           'success'
         );
       }
@@ -163,59 +188,120 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Panel Awards */}
-      <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 p-6 sm:p-8 rounded-[32px] text-white shadow-xl relative overflow-hidden border border-indigo-900/50">
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 rounded-full bg-blue-500/15 blur-3xl pointer-events-none" />
+      <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 p-6 sm:p-8 rounded-[32px] text-white shadow-xl relative border border-indigo-900/50">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-              Sidang & Kurasi Reward Mubes (Annual Awards)
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+              Sidang &amp; Kurasi Reward Mubes (Annual Awards)
             </h2>
             <p className="text-xs text-slate-300 max-w-xl">
-              Pusat penetapan 8 penghargaan resmi akhir kepengurusan. Hasil dapat disimpan secara rahasia sebelum diterbitkan ke aplikasi saat prosesi Mubes.
+              Pusat penetapan 8 penghargaan resmi akhir kepengurusan. Anda dapat membuka Voting BPH terlebih dahulu saat Mubes berlangsung, lalu menerbitkan Hall of Fame ketika hasilnya siap diumumkan.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="px-3.5 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-2">
               <span
-                className={`w-2.5 h-2.5 rounded-full ${
-                  safeState.isPublished ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                className={`w-2 h-2 rounded-full ${
+                  safeState.isPublished
+                    ? 'bg-emerald-400'
+                    : safeState.isVotingOpen
+                    ? 'bg-cyan-400'
+                    : 'bg-amber-400'
                 }`}
               />
               <div className="text-left">
-                <p className="text-[10px] text-slate-300 uppercase font-black">Status Publikasi</p>
-                <p className="text-xs font-black">
-                  {safeState.isPublished ? 'DITERBITKAN RESMI' : 'DRAFT RAHASIA BPH'}
+                <p className="text-[10px] text-slate-300 uppercase font-bold">Status Publikasi</p>
+                <p className="text-xs font-extrabold">
+                  {safeState.isPublished
+                    ? 'HALL OF FAME TERBIT'
+                    : safeState.isVotingOpen
+                    ? 'VOTING BPH DIBUKA'
+                    : 'DRAFT RAHASIA BPH'}
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={handleTogglePublish}
-              disabled={isTogglingPublish}
-              className={`px-5 py-2.5 rounded-2xl text-xs font-black transition shadow-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 ${
-                safeState.isPublished
-                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-amber-500/20'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/30'
-              }`}
-            >
-              {isTogglingPublish ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-                  <span>Sinkron Cloud...</span>
-                </span>
-              ) : safeState.isPublished ? (
-                <>
-                  <Lock className="w-4 h-4" />
-                  <span>Kunci Kembali (Draft)</span>
-                </>
-              ) : (
-                <>
-                  <Globe className="w-4 h-4" />
-                  <span>Terbitkan ke Aplikasi</span>
-                </>
-              )}
-            </button>
+            {safeState.isPublished ? (
+              <button
+                type="button"
+                onClick={() => handlePublishAction(false, false)}
+                disabled={isTogglingPublish}
+                className="px-5 py-2.5 rounded-2xl text-xs font-bold transition shadow-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 bg-amber-500 hover:bg-amber-600 text-slate-950"
+              >
+                {isTogglingPublish ? (
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-3.5 rounded-full border-2 border-slate-900/40 border-t-slate-900 animate-spin" />
+                    <span>Sinkron Cloud...</span>
+                  </span>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>Kunci Kembali (Draft)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowPublishMenu((prev) => !prev)}
+                  disabled={isTogglingPublish}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-2xl text-xs font-bold transition shadow-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  {isTogglingPublish ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      <span>Sinkron Cloud...</span>
+                    </span>
+                  ) : (
+                    <>
+                      <Globe className="w-4 h-4" />
+                      <span>Terbitkan ke Aplikasi</span>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+
+                {showPublishMenu && (
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-2xl p-2 z-50 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleVotingOnly(!safeState.isVotingOpen)}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50 transition cursor-pointer flex items-start gap-2.5"
+                    >
+                      <Vote className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">
+                          {safeState.isVotingOpen ? 'Tutup Sesi Voting BPH' : 'Terbitkan Voting BPH Dulu'}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          {safeState.isVotingOpen
+                            ? 'Hentikan sementara pemilihan BPH Terbaik.'
+                            : 'Anggota bisa memilih BPH Terbaik; Hall of Fame tetap tersembunyi.'}
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handlePublishAction(true, false)}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-emerald-50 transition cursor-pointer flex items-start gap-2.5 border-t border-slate-100 pt-2.5"
+                    >
+                      <Award className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">
+                          Terbitkan Hall of Fame
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          Tampilkan 8 peraih penghargaan &amp; pemenang voting BPH Terbaik ke anggota.
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

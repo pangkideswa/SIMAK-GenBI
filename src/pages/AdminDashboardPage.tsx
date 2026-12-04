@@ -2982,7 +2982,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* Background Ambient Grid & Radial Glow */}
       <div className="fixed inset-0 pointer-events-none -z-10">
         <div className="absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px] opacity-40" />
-        <div className="absolute top-0 right-0 w-96 h-96 rounded-full bg-blue-600/15 blur-3xl animate-pulse" />
+        <div className="absolute top-0 right-0 w-96 h-96 rounded-full bg-blue-600/12 blur-3xl" />
         <div className="absolute bottom-0 left-0 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
       </div>
 
@@ -3022,11 +3022,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className="font-black text-sm sm:text-lg tracking-tight text-slate-900">SIMAK</span>
-                <span className="font-black text-sm sm:text-lg tracking-tight bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+                <span className="font-extrabold text-sm sm:text-lg tracking-tight text-slate-900">SIMAK</span>
+                <span className="font-extrabold text-sm sm:text-lg tracking-tight text-blue-600">
                   GENBI
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-black text-[9px] sm:text-[10px] tracking-wider border border-blue-200">
+                <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[9px] sm:text-[10px] tracking-wider border border-blue-200">
                   BPH
                 </span>
               </div>
@@ -3597,7 +3597,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   rel="noreferrer"
                                   className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 hover:underline bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200/60"
                                 >
-                                  <span>📍 GPS: {izin.user_lat.toFixed(4)}, {izin.user_lng.toFixed(4)}</span>
+                                  <MapPin className="w-3 h-3 shrink-0" />
+                                  <span>GPS: {izin.user_lat.toFixed(4)}, {izin.user_lng.toFixed(4)}</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
@@ -3767,8 +3768,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
                                       <span className="font-extrabold text-slate-900 block truncate">{m.full_name}</span>
+                                      {(m.role === 'admin' || m.division === 'BPH') && (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 bg-purple-100 text-purple-800 border border-purple-200 rounded text-[9px] font-bold uppercase shrink-0">
+                                          BPH
+                                        </span>
+                                      )}
                                       {m.role === 'kadiv' && (
-                                        <span className="inline-flex items-center px-1.5 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[9px] font-black shrink-0">
+                                        <span className="inline-flex items-center px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded text-[9px] font-bold uppercase shrink-0">
                                           Kadiv
                                         </span>
                                       )}
@@ -4154,21 +4160,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               isTop1 ? 'bg-amber-50/40' : isTop2 ? 'bg-slate-50/50' : isTop3 ? 'bg-orange-50/20' : ''
                             }`}
                           >
-                            <td className="py-3.5 px-4 text-center font-black">
+                            <td className="py-3.5 px-4 text-center font-bold tabular-nums">
                               {isTop1 ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-gradient-to-tr from-amber-400 to-yellow-300 text-slate-950 font-black shadow-xs">
-                                  🥇
+                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs shadow-xs">
+                                  #1
                                 </span>
                               ) : isTop2 ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-200 text-slate-700 font-black shadow-xs">
-                                  🥈
+                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs shadow-xs">
+                                  #2
                                 </span>
                               ) : isTop3 ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-100 text-amber-800 font-black shadow-xs">
-                                  🥉
+                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-800 font-bold text-xs shadow-xs">
+                                  #3
                                 </span>
                               ) : (
-                                <span className="text-slate-400 font-mono">#{index + 1}</span>
+                                <span className="text-slate-400 font-mono text-xs">#{index + 1}</span>
                               )}
                             </td>
 
@@ -4190,8 +4196,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
                                     <span>{ev.full_name}</span>
                                     {(ev.role === 'admin' || ev.division === 'BPH') && (
-                                      <span className="px-1.5 py-0.2 rounded bg-purple-100 text-purple-700 border border-purple-200 text-[9px] font-black uppercase">
+                                      <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-200 text-[9px] font-bold uppercase shrink-0">
                                         BPH
+                                      </span>
+                                    )}
+                                    {ev.role === 'kadiv' && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold uppercase shrink-0">
+                                        Kadiv
                                       </span>
                                     )}
                                   </div>
@@ -4395,9 +4406,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     </span>
                                   );
                                 }
-                                if (w.role === 'admin') {
+                                if (w.role === 'admin' || w.division === 'BPH') {
                                   return (
-                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-black">
+                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-bold">
                                       <span>{jab || 'BPH'}</span>
                                     </span>
                                   );
@@ -4411,8 +4422,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </td>
                             <td className="py-3.5 px-4 text-center">
                               {w.is_claimed ? (
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-black">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                                   <span>Sudah Aktif</span>
                                 </span>
                               ) : (
@@ -4873,7 +4884,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <div id="bph-id-qr-reader" className="w-full h-full flex items-center justify-center" />
                   {!bphScannerActive && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs gap-2 pointer-events-none">
-                      <Camera className="w-7 h-7 text-blue-400 animate-pulse" />
+                      <Camera className="w-7 h-7 text-blue-400" />
                       <span>Mengaktifkan kamera scanner...</span>
                     </div>
                   )}

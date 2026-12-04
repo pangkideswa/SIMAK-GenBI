@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Lock,
   RefreshCw,
+  Check,
+  Vote,
 } from 'lucide-react';
 import {
   getMubesAwardsState,
@@ -11,6 +13,7 @@ import {
   submitBphVote,
   initMubesAwardsRealtime,
   sanitizeAwardsState,
+  resolveTopVotedBphWinner,
   MubesAwardsState,
   MUBES_AWARD_CATEGORIES,
   DEFAULT_MUBES_AWARDS,
@@ -115,30 +118,39 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. SEKSI E-VOTING BPH TERBAIK (Khusus pemilih non-BPH) */}
+      {/* 1. SEKSI E-VOTING BPH TERBAIK (Khusus pemilih non-BPH & hanya tampil saat dibuka oleh BPH/Super Admin) */}
       {!isBphUser && (
+        !safeState.isVotingOpen ? (
+          <div className="p-6 rounded-[28px] bg-slate-50 border border-dashed border-slate-200 text-center space-y-2">
+            <Vote className="w-7 h-7 text-slate-300 mx-auto" />
+            <h3 className="text-sm font-bold text-slate-700">
+              Pemilihan BPH Terbaik Belum Dibuka
+            </h3>
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
+              Sesi voting rahasia untuk memilih BPH Terbaik akan dibuka langsung oleh BPH / Super Admin saat acara Mubes Award berlangsung.
+            </p>
+          </div>
+        ) : (
         <div className="bg-gradient-to-br from-indigo-900 via-blue-900 to-slate-900 rounded-[32px] p-6 sm:p-8 text-white shadow-xl relative overflow-hidden border border-blue-700/40">
-          <div className="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 rounded-full bg-cyan-400/10 blur-3xl pointer-events-none" />
-
           <div className="relative z-10 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
-                <h3 className="text-lg sm:text-xl font-black text-white">
+                <h3 className="text-lg sm:text-xl font-extrabold text-white">
                   Voting Rahasia: BPH Terbaik Pilihanmu
                 </h3>
                 <p className="text-xs text-blue-200 max-w-xl">
-                  Beri apresiasi setinggi-tingginya kepada pengurus Badan Pengurus Harian (BPH) yang dinilai paling responsif, berdedikasi, dan melayani anggota dengan tulus.
+                  Beri apresiasi kepada pengurus Badan Pengurus Harian (BPH) yang dinilai paling responsif, berdedikasi, dan melayani anggota dengan baik.
                 </p>
               </div>
 
               {hasVoted ? (
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-xs font-black self-start sm:self-center">
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-xs font-bold self-start sm:self-center">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                   <span>Hak Suara Terpakai (Terkunci)</span>
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-400/40 text-xs font-black self-start sm:self-center">
-                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-400/40 text-xs font-bold self-start sm:self-center">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                   <span>1 Akun = 1 Suara Anonim</span>
                 </div>
               )}
@@ -146,7 +158,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
 
             {hasVoted ? (
               <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-xs text-slate-200">
-                Terima kasih telah berpartisipasi dalam voting demokratis Mubes GenBI UNMA. Pilihan suara Anda telah tersimpan secara rahasia dan akan diumumkan pada puncak prosesi Musyawarah Besar!
+                Terima kasih telah berpartisipasi dalam voting Mubes GenBI UNMA. Pilihan suara Anda tersimpan secara rahasia dan akan diumumkan pada Hall of Fame Mubes.
               </div>
             ) : (
               <form onSubmit={handleVote} className="space-y-4 pt-2">
@@ -161,7 +173,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
                       <label
                         key={bphId}
                         onClick={() => setSelectedBphNpm(bphId)}
-                        className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 select-none ${
+                        className={`p-3.5 rounded-2xl border transition-colors cursor-pointer flex items-center gap-3 select-none ${
                           isSelected
                             ? 'bg-blue-600/40 border-cyan-400 ring-2 ring-cyan-400 shadow-lg'
                             : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
@@ -176,16 +188,16 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
                           className="hidden"
                         />
                         <div
-                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
                             isSelected
-                              ? 'border-cyan-400 bg-cyan-400 text-slate-950 font-bold text-xs'
+                              ? 'border-cyan-400 bg-cyan-400 text-slate-950'
                               : 'border-slate-400'
                           }`}
                         >
-                          {isSelected && '✓'}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-black text-white truncate">{bphName}</p>
+                          <p className="text-xs font-bold text-white truncate">{bphName}</p>
                           <p className="text-[10px] text-cyan-200/80 font-mono">
                             {bph.jabatan || 'Pengurus BPH'} &bull; {bphId}
                           </p>
@@ -199,7 +211,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmittingVote || !selectedBphNpm}
-                    className="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-cyan-500/25 transition cursor-pointer disabled:opacity-50"
+                    className="w-full sm:w-auto px-6 py-3 bg-blue-500 hover:bg-blue-400 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer disabled:opacity-50"
                   >
                     {isSubmittingVote ? 'Mengirim Suara...' : 'Kirim Suara Rahasia (Kunci Pilihan)'}
                   </button>
@@ -208,6 +220,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
             )}
           </div>
         </div>
+        )
       )}
 
       {/* 2. PANGGUNG PENGHARGAAN (HALL OF FAME MUBES) */}
@@ -246,7 +259,12 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {MUBES_AWARD_CATEGORIES.map((cat, idx) => {
-              const winner = (safeState.winners && safeState.winners[cat.id]) || DEFAULT_MUBES_AWARDS.winners[cat.id];
+              const baseWinner = (safeState.winners && safeState.winners[cat.id]) || DEFAULT_MUBES_AWARDS.winners[cat.id];
+              const topVotedBph =
+                cat.id === 'bph-terbaik' ? resolveTopVotedBphWinner(safeState, candidateList) : null;
+              const winner = topVotedBph
+                ? { ...baseWinner, ...topVotedBph }
+                : baseWinner;
               return (
                 <div
                   key={cat.id}

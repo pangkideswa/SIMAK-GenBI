@@ -23,7 +23,8 @@ export interface BphVotingCandidate {
 }
 
 export interface MubesAwardsState {
-  isPublished: boolean; // Jika true, anggota bisa melihat di HP (Hall of Fame)
+  isPublished: boolean; // Jika true, Hall of Fame: Peraih Penghargaan Mubes tampil ke anggota
+  isVotingOpen?: boolean; // Jika true, sesi voting rahasia BPH Terbaik dibuka untuk anggota
   publishedAt?: string;
   academicYear: string;
   winners: Record<string, MubesRewardWinner>;
@@ -94,6 +95,7 @@ export const MUBES_AWARD_CATEGORIES = [
 
 export const DEFAULT_MUBES_AWARDS: MubesAwardsState = {
   isPublished: false,
+  isVotingOpen: false,
   academicYear: '2026/2027',
   winners: {
     'bph-terbaik': {
@@ -228,6 +230,7 @@ export function sanitizeAwardsState(raw: any): MubesAwardsState {
 
   return {
     isPublished: Boolean(raw.isPublished),
+    isVotingOpen: Boolean(raw.isVotingOpen),
     publishedAt: raw.publishedAt || undefined,
     academicYear: raw.academicYear || '2026/2027',
     winners: mergedWinners,
@@ -510,15 +513,88 @@ export async function setCategoryWinner(
 }
 
 /**
- * Toggle publikasi awards (Draft / Terbitkan) - Await Cloud Sync
+ * Cari kandidat BPH dengan suara voting terbanyak untuk kategori 'bph-terbaik'
  */
-export async function toggleAwardsPublish(publishStatus?: boolean): Promise<MubesAwardsState> {
+export function resolveTopVotedBphWinner(
+  state: MubesAwardsState,
+  candidates: Array<{ npm?: string; nim?: string; full_name?: string; fullName?: string; division?: string; jabatan?: string }> = []
+): Partial<MubesRewardWinner> | null {
+  const entries = Object.entries(state.bphVotes || {}).filter(([, count]) => Number(count) > 0);
+  if (entries.length === 0) return null;
+
+  entries.sort((a, b) => Number(b[1]) - Number(a[1]));
+  const [topNpm, topVotes] = entries[0];
+  const matched = candidates.find(
+    (c) => String(c.npm || c.nim || '').replace(/\D/g, '') === String(topNpm).replace(/\D/g, '')
+  );
+  if (!matched) return null;
+
+  return {
+    winnerName: matched.full_name || matched.fullName || topNpm,
+    winnerNpm: topNpm,
+    winnerDivision: matched.division || 'BPH',
+    winnerRole: 'BPH',
+    notes: `Terpilih melalui voting anggota (${topVotes} suara)`,
+  };
+}
+
+/**
+ * Toggle buka/tutup sesi Voting BPH Terbaik
+ */
+export async function toggleVotingOpen(openStatus?: boolean): Promise<MubesAwardsState> {
+  const current = getMubesAwardsState();
+  const nextVoting = openStatus !== undefined ? openStatus : !current.isVotingOpen;
+  const updated: MubesAwardsState = {
+    ...current,
+    isVotingOpen: nextVoting,
+  };
+
+  saveMubesAwardsState(updated);
+  await syncAwardsToCloud(updated);
+  return updated;
+}
+
+/**
+ * Toggle publikasi awards (Draft / Terbitkan Hall of Fame) - Await Cloud Sync
+ * Jika ada suara voting BPH masuk, pemenang BPH Terbaik otomatis diisi dari suara terbanyak.
+ */
+export async function toggleAwardsPublish(
+  publishStatus?: boolean,
+  candidates: Array<{ npm?: string; nim?: string; full_name?: string; fullName?: string; division?: string; jabatan?: string }> = [],
+  options?: { alsoOpenVoting?: boolean }
+): Promise<MubesAwardsState> {
   const current = getMubesAwardsState();
   const nextStatus = publishStatus !== undefined ? publishStatus : !current.isPublished;
+  let nextWinners = { ...current.winners };
+
+  if (nextStatus) {
+    const topVoted = resolveTopVotedBphWinner(current, candidates);
+    if (topVoted && topVoted.winnerName) {
+      const existingBphWin = nextWinners['bph-terbaik'] || {
+        id: 'bph-terbaik',
+        categoryTitle: 'BPH Terbaik',
+        categorySubtitle: 'Dipilih secara demokratis melalui voting seluruh anggota & Kadiv',
+        winnerName: '',
+      };
+      nextWinners['bph-terbaik'] = {
+        ...existingBphWin,
+        ...topVoted,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  }
+
   const updated: MubesAwardsState = {
     ...current,
     isPublished: nextStatus,
+    isVotingOpen:
+      options?.alsoOpenVoting !== undefined
+        ? options.alsoOpenVoting
+        : nextStatus
+        ? current.isVotingOpen
+        : false,
     publishedAt: nextStatus ? new Date().toISOString() : undefined,
+    winners: nextWinners,
   };
 
   saveMubesAwardsState(updated);
