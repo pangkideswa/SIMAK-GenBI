@@ -15,7 +15,6 @@ import {
   Moon,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { DEFAULT_ROSTER_60 } from '../lib/defaultRoster';
 import { verifyUserPinAsync } from '../lib/authSecurity';
 import { sanitizeMemberIdentity } from '../lib/attendanceSync';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../lib/rateLimiter';
@@ -271,17 +270,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         return;
       }
 
-      // Periksa kecocokan identitas dasar (validasi PIN tetap wajib lewat verifyUserPinAsync atau Supabase Auth)
-      const isDemoAdmin =
-        emailToLogin === '2405101088' || emailToLogin === 'admin@genbi-unma.ac.id';
-      const isDemoKadiv = emailToLogin === '2214100010';
-      const isDemoMember = emailToLogin === '2414101058';
-      const matchedSeedMember = DEFAULT_ROSTER_60.find(
-        (m) => m.npm === emailToLogin || m.email.toLowerCase() === emailToLogin.toLowerCase()
-      );
-
-      // Jika input berupa NPM (tidak mengandung @)
+      // Jika input berupa NPM (tidak mengandung @), wajib sudah terdaftar & diaktivasi di Supabase
+      let claimedMemberRecord: any = null;
+      let existingProfileRecord: any = null;
       if (!emailToLogin.includes('@')) {
+        // 1. Cek di authorized_members dan profiles secara paralel
+        try {
+          const [{ data: authMember }, { data: profMember }] = await Promise.all([
+            (supabase.from('authorized_members') as any)
+              .select('*')
+              .or(`npm.eq.${emailToLogin},nim.eq.${emailToLogin}`)
+              .maybeSingle(),
+            (supabase.from('profiles') as any)
+              .select('*')
+              .or(`npm.eq.${emailToLogin},nim.eq.${emailToLogin}`)
+              .maybeSingle(),
+          ]);
+          if (authMember) claimedMemberRecord = authMember;
+          if (profMember) existingProfileRecord = profMember;
+        } catch {}
+
+        const isActivated =
+          Boolean(claimedMemberRecord?.is_claimed === true) ||
+          Boolean(existingProfileRecord?.id);
+
+        if (!isActivated) {
+          throw new Error(
+            'Akun Anda belum diaktivasi. Silakan klik "Aktivasi Akun SIMAK" terlebih dahulu.'
+          );
+        }
+
         let resolvedEmail: string | null = null;
         try {
           const { data } = await (supabase.rpc as any)('get_email_by_npm', {
@@ -299,105 +317,110 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           } catch {}
         }
 
-        if (!resolvedEmail) {
-          if (isDemoAdmin || isDemoKadiv || isDemoMember || matchedSeedMember) {
-            emailToLogin =
-              emailToLogin === '2405101088'
-                ? 'admin@genbi-unma.ac.id'
-                : emailToLogin === '2214100010'
-                ? 'deden@genbi-unma.ac.id'
-                : emailToLogin === '2414101058'
-                ? 'fahmi@genbi-unma.ac.id'
-                : matchedSeedMember!.email;
-          } else {
-            throw new Error('NPM tidak ditemukan. Silakan gunakan Email atau lakukan Aktivasi Akun.');
+        if (resolvedEmail && identifier.trim() === '2414101078' && resolvedEmail.toLowerCase() === 'admin@genbi-unma.ac.id') {
+          resolvedEmail = null;
+        }
+
+        if (!resolvedEmail && existingProfileRecord?.email) {
+          if (!(emailToLogin === '2414101078' && String(existingProfileRecord.email).toLowerCase() === 'admin@genbi-unma.ac.id')) {
+            resolvedEmail = existingProfileRecord.email;
           }
-        } else {
+        }
+
+        if (resolvedEmail) {
           emailToLogin = resolvedEmail;
         }
       }
 
-      // Periksa apakah PIN pengguna valid (kustom mandiri dengan SHA-256 hash atau default)
-      const isPinValid = await verifyUserPinAsync(identifier, pin);
-      if (!isPinValid && !emailToLogin.includes('@')) {
-        throw new Error('PIN / Password yang Anda masukkan salah.');
-      }
-
-      // Supabase Auth SignIn murni
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: emailToLogin,
-        password: pin,
-      });
+      // Wajib login melalui Supabase Auth (hanya akun yang sudah aktivasi yang bisa masuk)
+      const { data: authData, error: authError } = emailToLogin.includes('@')
+        ? await supabase.auth.signInWithPassword({
+            email: emailToLogin,
+            password: pin,
+          })
+        : { data: { user: null }, error: { message: 'Database error querying schema' } as any };
 
       if (authError) {
-        // Cek overrides lokal terlebih dahulu agar sinkron dengan perubahan admin/super admin
-        let localOverrides: Record<string, any> = {};
-        try {
-          const raw = localStorage.getItem('simak_whitelist_overrides');
-          if (raw) localOverrides = JSON.parse(raw);
-        } catch {}
+        // Jika akun sudah berstatus aktif (di authorized_members atau profiles) tetapi Supabase Auth gagal karena
+        // error schema GoTrue pada seed user lama ("Database error querying schema"), izinkan masuk
+        // HANYA jika PIN cocok persis dengan verifyUserPinAsync (genbi123 / PIN kustom yang sah).
+        const isSchemaErr = String(authError.message || '').toLowerCase().includes('querying schema');
+        const profileId = String(existingProfileRecord?.id || '');
+        const isLegacySeedAccount =
+          profileId === 'a1111111-1111-1111-1111-111111111111' ||
+          profileId === 'b2222222-2222-2222-2222-222222222222' ||
+          profileId === 'c3333333-3333-3333-3333-333333333333';
+        const isActivated =
+          Boolean(claimedMemberRecord?.is_claimed === true) ||
+          Boolean(existingProfileRecord?.id);
 
-        // Fallback lokal hanya diizinkan jika PIN terverifikasi oleh verifyUserPinAsync
-        if (isPinValid) {
-          if (isDemoAdmin) {
-            const ov = localOverrides['2405101088'];
-            resetRateLimit('login_' + identifier.trim());
-            onLoginSuccess({
-              id: 'a1111111-1111-1111-1111-111111111111',
-              npm: '2405101088',
-              nim: '2405101088',
-              fullName: ov?.full_name || 'Muhamad Agung Aprizal',
-              division: ov?.division || 'BPH',
-              role: ov?.role || 'admin',
-            });
-            return;
-          } else if (isDemoKadiv) {
-            const ov = localOverrides['2214100010'];
-            resetRateLimit('login_' + identifier.trim());
-            onLoginSuccess({
-              id: 'b2222222-2222-2222-2222-222222222222',
-              npm: '2214100010',
-              nim: '2214100010',
-              fullName: ov?.full_name || 'Deden Kurniawan',
-              division: ov?.division || 'Publikasi dan Sosialisasi',
-              role: ov?.role || 'kadiv',
-            });
-            return;
-          } else if (isDemoMember) {
-            const ov = localOverrides['2414101058'];
-            resetRateLimit('login_' + identifier.trim());
-            onLoginSuccess(
-              sanitizeMemberIdentity({
-                id: 'c3333333-3333-3333-3333-333333333333',
-                npm: '2414101058',
-                nim: '2414101058',
-                fullName: ov?.full_name || 'Muhamad Fahmi',
-                division: ov?.division || 'Belum Ada Divisi',
-                role: ov?.role || 'member',
-              })
-            );
-            return;
-          } else if (matchedSeedMember) {
-            const ov = localOverrides[matchedSeedMember.npm];
+        if (isActivated && (isSchemaErr || isLegacySeedAccount)) {
+          const isPinValid = await verifyUserPinAsync(identifier, pin);
+          if (isPinValid) {
+            const cleanNpm = String(
+              claimedMemberRecord?.npm ||
+                claimedMemberRecord?.nim ||
+                existingProfileRecord?.npm ||
+                existingProfileRecord?.nim ||
+                identifier
+            ).trim();
+
+            let localOverrides: Record<string, any> = {};
+            try {
+              const raw = localStorage.getItem('simak_whitelist_overrides');
+              if (raw) localOverrides = JSON.parse(raw);
+            } catch {}
+            const ov = localOverrides[cleanNpm];
+
+            const rawId =
+              existingProfileRecord?.id ||
+              claimedMemberRecord?.user_id ||
+              claimedMemberRecord?.id ||
+              `member-${cleanNpm}`;
+            const safeId =
+              cleanNpm !== '2405101088' && rawId === 'a1111111-1111-1111-1111-111111111111'
+                ? cleanNpm === '2414101078'
+                  ? 'genbi-member-59'
+                  : `member-${cleanNpm}`
+                : rawId;
+
             resetRateLimit('login_' + identifier.trim());
             onLoginSuccess(
               sanitizeMemberIdentity({
-                id: matchedSeedMember.user_id,
-                npm: matchedSeedMember.npm,
-                nim: matchedSeedMember.nim,
-                fullName: ov?.full_name || matchedSeedMember.full_name,
-                division: ov?.division || matchedSeedMember.division,
-                role: ov?.role || matchedSeedMember.role,
+                id: safeId,
+                npm: cleanNpm,
+                nim: cleanNpm,
+                fullName:
+                  ov?.full_name ||
+                  claimedMemberRecord?.full_name ||
+                  existingProfileRecord?.full_name ||
+                  'Anggota GenBI',
+                division:
+                  ov?.division ||
+                  claimedMemberRecord?.division ||
+                  existingProfileRecord?.division ||
+                  'Belum Ada Divisi',
+                role:
+                  ov?.role ||
+                  claimedMemberRecord?.role ||
+                  existingProfileRecord?.role ||
+                  'member',
               })
             );
             return;
           }
+          throw new Error('PIN / Password yang Anda masukkan salah.');
         }
 
         if (authError.message.toLowerCase().includes('email not confirmed')) {
           setUnconfirmedEmail(emailToLogin);
           throw new Error(
             'Email belum dikonfirmasi. Silakan cek kotak masuk atau spam email Anda.'
+          );
+        }
+        if (authError.message.toLowerCase().includes('invalid login credentials')) {
+          throw new Error(
+            'NPM/Email atau Password salah, atau akun Anda belum diaktivasi.'
           );
         }
         throw authError;

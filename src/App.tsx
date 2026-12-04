@@ -37,7 +37,7 @@ export function App() {
               // Jangan pernah turunkan role admin BPH / Ketua Umum (2405101088) menjadi member
               const isBphAccount =
                 cleanId === '2405101088' ||
-                parsed.id === 'a1111111-1111-1111-1111-111111111111' ||
+                (parsed.id === 'a1111111-1111-1111-1111-111111111111' && cleanId !== '2414101078') ||
                 parsed.division === 'BPH' ||
                 ov?.division === 'BPH';
               if (isBphAccount) {
@@ -93,7 +93,9 @@ export function App() {
           const profile = profileData as any;
 
           if (profile) {
-            const isKetuaAuth = profile.id === 'a1111111-1111-1111-1111-111111111111';
+            const isKetuaAuth =
+              profile.id === 'a1111111-1111-1111-1111-111111111111' &&
+              String(profile.npm || '') !== '2414101078';
             const isFahmiAuth = profile.id === 'c3333333-3333-3333-3333-333333333333' || profile.npm === '2214100048';
             const activeUser: UserSession = sanitizeMemberIdentity({
               id: profile.id,
