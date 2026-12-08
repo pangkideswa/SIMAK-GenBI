@@ -9,6 +9,7 @@ import { recordAuditLog } from './auditLog';
 import { normalizeStudentId } from './memberSync';
 import { broadcastAttendanceRecorded, broadcastPointSettingsMutated } from './meshSync';
 import { sanitizeMemberIdentity } from './attendanceSync';
+import { computeEvaluationPredicate } from './evaluationRules';
 
 const SETTINGS_KEY = 'simak_point_settings';
 const DEFAULT_DELEGASI_POINTS = 100;
@@ -66,7 +67,8 @@ export function getPointSettings(): PointSettings {
       const parsed = JSON.parse(raw);
       return {
         delegasiPoints: Number(parsed.delegasiPoints ?? DEFAULT_DELEGASI_POINTS),
-        defaultEventPoints: Number(parsed.defaultEventPoints ?? 15),
+        defaultEventPoints: Number(parsed.defaultEventPoints ?? DEFAULT_EVENT_POINTS),
+        izinSakitPoints: DEFAULT_IZIN_SAKIT_POINTS,
         updatedAt: parsed.updatedAt,
         updatedBy: parsed.updatedBy,
       };
@@ -74,7 +76,8 @@ export function getPointSettings(): PointSettings {
   } catch {}
   return {
     delegasiPoints: DEFAULT_DELEGASI_POINTS,
-    defaultEventPoints: 15,
+    defaultEventPoints: DEFAULT_EVENT_POINTS,
+    izinSakitPoints: DEFAULT_IZIN_SAKIT_POINTS,
   };
 }
 
@@ -149,7 +152,6 @@ export async function updateMemberPointsDirectly(
   }
 
   const cappedPoints = Math.max(0, Number(newTotalPoints));
-  const nextPredicate = cappedPoints >= 850 ? 'Sangat Aktif' : cappedPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
 
   try {
     // 1. Ambil evaluasi eksisting dari localStorage
@@ -164,6 +166,7 @@ export async function updateMemberPointsDirectly(
       } catch {}
     }
 
+    const nextPredicate = computeEvaluationPredicate(cappedPoints, Number(existingEval?.attendance_percentage ?? 0));
     const updatedEval = sanitizeMemberIdentity({
       ...(existingEval || {}),
       user_id: existingEval?.user_id || cleanId,

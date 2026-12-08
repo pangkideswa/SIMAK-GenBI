@@ -14,8 +14,8 @@ const STORAGE_JABATAN_KEY = 'simak_master_jabatan';
 const STORAGE_DIVISIONS_KEY = 'simak_master_divisions';
 
 export const DEFAULT_MASTER_JABATAN: MasterJabatan[] = [
-  { id: 'ketua', name: 'Ketua', role: 'admin', division: 'BPH', description: 'Ketua Umum GenBI UNMA' },
-  { id: 'wakil-ketua', name: 'Wakil Ketua', role: 'admin', division: 'BPH', description: 'Wakil Ketua GenBI UNMA' },
+  { id: 'ketua', name: 'Ketua Umum', role: 'admin', division: 'BPH', description: 'Ketua Umum GenBI UNMA' },
+  { id: 'wakil-ketua', name: 'Wakil Ketua Umum', role: 'admin', division: 'BPH', description: 'Wakil Ketua Umum GenBI UNMA' },
   { id: 'sekretaris-1', name: 'Sekretaris 1', role: 'admin', division: 'BPH', description: 'Sekretaris Utama BPH' },
   { id: 'sekretaris-2', name: 'Sekretaris 2', role: 'admin', division: 'BPH', description: 'Sekretaris Pendamping BPH' },
   { id: 'bendahara-1', name: 'Bendahara 1', role: 'admin', division: 'BPH', description: 'Bendahara Utama BPH' },
@@ -44,7 +44,7 @@ export function getMasterJabatanList(): MasterJabatan[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map((item: MasterJabatan) => ({ ...item, name: normalizeJabatan(item.name) }));
       }
     }
   } catch (e) {
@@ -57,6 +57,7 @@ export function getMasterJabatanList(): MasterJabatan[] {
  * Simpan atau perbarui jabatan di daftar Master Jabatan
  */
 export function saveMasterJabatan(item: { id?: string; name: string; role: 'admin' | 'kadiv' | 'member'; division?: string; description?: string }): MasterJabatan[] {
+  item = { ...item, name: normalizeJabatan(item.name) };
   const current = getMasterJabatanList();
   const id = item.id || `jabatan-${Date.now()}`;
   const existingIdx = current.findIndex((j) => j.id === id);
@@ -149,13 +150,21 @@ export function deleteMasterDivision(name: string): string[] {
 /**
  * Menentukan label jabatan yang sesuai untuk ditampilkan kepada pengguna
  */
+export function normalizeJabatan(name: string): string {
+  const label = name.trim();
+  const key = label.toLowerCase().replace(/\s+/g, ' ');
+  if (key === 'ketua' || key === 'ketua umum') return 'Ketua Umum';
+  if (key === 'wakil ketua' || key === 'wakil ketua umum') return 'Wakil Ketua Umum';
+  return label;
+}
+
 export function resolveUserJabatan(user: {
   role?: string;
   division?: string;
-  jabatan?: string;
+  jabatan?: string | null;
 }): string {
   if (user.jabatan && user.jabatan.trim()) {
-    return user.jabatan.trim();
+    return normalizeJabatan(user.jabatan);
   }
   if (user.role === 'admin') {
     return 'BPH';

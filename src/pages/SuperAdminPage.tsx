@@ -1,3 +1,4 @@
+import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
@@ -492,7 +493,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     setEditName(m.fullName);
     setEditDivision(m.division);
     setEditRole(m.role);
-    setEditJabatan(m.jabatan || resolveUserJabatan(m));
+    setEditJabatan(resolveUserJabatan(m));
     setEditStudyProgram(m.study_program || '');
     setEditSemester(Number(m.semester || 5));
     setEditGender((m.gender as 'L' | 'P') || 'L');
@@ -591,7 +592,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     try {
       const { error } = await (supabase.from('authorized_members') as any)
         .delete()
-        .or(`npm.eq.${cleanId},nim.eq.${cleanId}`);
+        .or(identityFilter(['npm', cleanId], ['nim', cleanId]));
       if (error) {
         console.warn('Delete Supabase RLS/error:', error.message);
       }
@@ -898,7 +899,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
       (m.email && m.email.toLowerCase().includes(q));
 
     const matchDivision = filterDivision === 'all' || m.division === filterDivision;
-    const currentJabatan = m.jabatan || resolveUserJabatan(m);
+    const currentJabatan = resolveUserJabatan(m);
     const matchRole =
       filterRole === 'all' ||
       m.role === filterRole ||
@@ -909,20 +910,20 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   });
 
   const renderJabatanBadge = (m: MemberUser) => {
-    const jab = m.jabatan || resolveUserJabatan(m);
-    if (jab === 'Ketua') {
+    const jab = resolveUserJabatan(m);
+    if (jab === 'Ketua Umum') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-black shadow-xs">
           <Crown className="w-3 h-3 text-amber-400" />
-          <span>Ketua</span>
+          <span>Ketua Umum</span>
         </span>
       );
     }
-    if (jab === 'Wakil Ketua') {
+    if (jab === 'Wakil Ketua Umum') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 text-[10px] font-black">
           <Shield className="w-3 h-3 text-indigo-400" />
-          <span>Wakil Ketua</span>
+          <span>Wakil Ketua Umum</span>
         </span>
       );
     }
@@ -2184,7 +2185,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                       setEditDivision(div);
                       if (div === 'BPH') {
                         setEditRole('admin');
-                        if (!editJabatan || editJabatan === 'Anggota') setEditJabatan('Ketua');
+                        if (!editJabatan || editJabatan === 'Anggota') setEditJabatan('Ketua Umum');
                       } else if (div === 'Belum Ada Divisi') {
                         setEditRole('member');
                         setEditJabatan('Penerima Beasiswa Baru');
@@ -2379,7 +2380,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     <input
                       type="text"
                       required
-                      placeholder="Contoh: Wakil Ketua"
+                      placeholder="Contoh: Wakil Ketua Umum"
                       value={newJabatanName}
                       onChange={(e) => setNewJabatanName(e.target.value)}
                       className="px-3 py-2 text-xs bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none"

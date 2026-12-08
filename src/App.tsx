@@ -48,6 +48,7 @@ export function App() {
             }
           } catch {}
         }
+        if (parsed.role === 'superadmin' || parsed.role === 'admin' || parsed.role === 'kadiv') return null;
         return {
           ...parsed,
           npm: parsed.npm || parsed.nim || '-',
@@ -107,7 +108,9 @@ export function App() {
               nim: isKetuaAuth ? '2405101088' : isFahmiAuth ? '2414101058' : (profile.npm || profile.nim || '-'),
               fullName: isKetuaAuth ? 'Muhamad Agung Aprizal' : isFahmiAuth ? 'Muhamad Fahmi' : profile.full_name,
               division: isKetuaAuth ? 'BPH' : isFahmiAuth && profile.division === 'Publikasi dan Sosialisasi' ? 'Belum Ada Divisi' : profile.division,
-              role: isKetuaAuth ? 'admin' : profile.role,
+              role: session.user.app_metadata?.simak_role === 'superadmin'
+                ? 'superadmin'
+                : profile.role === 'admin' || profile.role === 'kadiv' ? profile.role : 'member',
             });
             setUser(activeUser);
             localStorage.setItem('simak_user_session', JSON.stringify(activeUser));
@@ -118,7 +121,7 @@ export function App() {
               nim: session.user.user_metadata?.npm || session.user.user_metadata?.nim || '-',
               fullName: session.user.user_metadata?.full_name || 'Anggota GenBI',
               division: session.user.user_metadata?.division || 'Publikasi dan Sosialisasi',
-              role: session.user.user_metadata?.role || 'member',
+              role: session.user.app_metadata?.simak_role === 'superadmin' ? 'superadmin' : 'member',
             });
             setUser(fallbackUser);
             localStorage.setItem('simak_user_session', JSON.stringify(fallbackUser));
@@ -135,7 +138,7 @@ export function App() {
 
     // Listener perubahan state auth
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session && !localStorage.getItem('simak_user_session')) {
+      if (!session) {
         setUser(null);
       }
     });
@@ -159,7 +162,6 @@ export function App() {
             ...prev,
             fullName: detail.full_name || detail.fullName || prev.fullName,
             division: detail.division || prev.division,
-            role: detail.role || prev.role,
           };
           localStorage.setItem('simak_user_session', JSON.stringify(updated));
           return updated;

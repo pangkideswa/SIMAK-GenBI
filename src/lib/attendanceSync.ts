@@ -1,8 +1,9 @@
 import { supabase } from './supabase';
+import { computeEvaluationPredicate } from './evaluationRules';
 import { normalizeStudentId } from './memberSync';
 import { clearAttendanceTombstone } from './eventSync';
 import { broadcastAttendanceRecorded, saveEvaluationCloud } from './meshSync';
-import type { MemberEvaluation, Role, Division, EvaluationPredicate } from '../types/database';
+import type { MemberEvaluation, Role, Division } from '../types/database';
 
 export const ALL_ATTENDANCES_KEY = 'simak_all_attendances';
 export const EVALUATIONS_OVERRIDES_KEY = 'simak_evaluations_overrides';
@@ -250,6 +251,7 @@ export interface UnifiedAttendanceInput {
   eventPoints: number;
   eventCategory?: string;
   eventDate?: string;
+  agendaCount: number;
   status?: 'hadir' | 'izin' | 'delegasi';
   verified?: boolean;
   proofUrl?: string | null;
@@ -308,7 +310,7 @@ export async function recordUnifiedAttendance(
     division: input.userDivision || 'Publikasi dan Sosialisasi',
     role: input.userRole || 'member',
     event_title: input.eventTitle,
-    event_points: Number(input.eventPoints || 15),
+    event_points: Number(input.eventPoints || 100),
     event_category: input.eventCategory || 'Proker',
     event_date: input.eventDate || nowIso,
     proof_url: input.proofUrl || null,
@@ -419,8 +421,8 @@ export async function recordUnifiedAttendance(
       }
     }
 
-    const prevPoints = Number(currentEval?.total_points ?? (input.userRole === 'admin' ? 95 : input.userRole === 'kadiv' ? 85 : 60));
-    const prevHadir = Number(currentEval?.total_hadir ?? (input.userRole === 'admin' ? 7 : input.userRole === 'kadiv' ? 6 : 4));
+    const prevPoints = Number(currentEval?.total_points ?? 0);
+    const prevHadir = Number(currentEval?.total_hadir ?? 0);
     // Poin keaktifan bersifat unlimited (terus bertambah melewati 100 sepanjang periode)
     const nextPoints = alreadyExistedForEvent
       ? prevPoints
@@ -428,8 +430,9 @@ export async function recordUnifiedAttendance(
     const nextHadir = alreadyExistedForEvent ? prevHadir : prevHadir + 1;
     const totalIzin = Number(currentEval?.total_izin ?? 0);
     const totalAlfa = Number(currentEval?.total_alfa ?? 0);
-    const nextPredicate: EvaluationPredicate =
-      nextPoints >= 850 ? 'Sangat Aktif' : nextPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
+    const totalSakit = Number(currentEval?.total_sakit ?? 0);
+    const attendancePercentage = Math.min(100, Math.round((nextHadir / Math.max(1, input.agendaCount)) * 100));
+    const nextPredicate = computeEvaluationPredicate(nextPoints, attendancePercentage);
 
     updatedEval = {
       user_id: input.userId,
@@ -443,8 +446,9 @@ export async function recordUnifiedAttendance(
       total_points: nextPoints,
       total_hadir: nextHadir,
       total_izin: totalIzin,
+      total_sakit: totalSakit,
       total_alfa: totalAlfa,
-      attendance_percentage: Math.min(100, Math.round((nextHadir / Math.max(1, nextHadir + totalIzin + totalAlfa)) * 100)),
+      attendance_percentage: attendancePercentage,
       predicate: nextPredicate,
     };
 
@@ -818,7 +822,7 @@ export async function approveAttendanceSync(
       const allList = JSON.parse(rawAll);
       const updated = allList.map((p: any) => {
         if (p.id === id) {
-          targetUser = p;
+          if (!p.verified) targetUser = p;
           return { ...p, verified: true };
         }
         return p;
@@ -866,8 +870,8 @@ export async function approveAttendanceSync(
         const prevPoints = Number(currentEval?.total_points ?? 0);
         // Poin keaktifan unlimited (standar BPH)
         const nextPoints = Math.max(0, prevPoints + addedPoints);
-        const nextPredicate: EvaluationPredicate =
-          nextPoints >= 850 ? 'Sangat Aktif' : nextPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
+        const attendancePercentage = Number(currentEval?.attendance_percentage ?? 0);
+        const nextPredicate = computeEvaluationPredicate(nextPoints, attendancePercentage);
 
         const updatedEval: MemberEvaluation = {
           user_id: userId,
@@ -879,10 +883,10 @@ export async function approveAttendanceSync(
           role: targetUser.role || currentEval?.role || 'member',
           avatar_url: currentEval?.avatar_url || null,
           total_points: nextPoints,
-          total_hadir: Number(currentEval?.total_hadir ?? 4),
+          total_hadir: Number(currentEval?.total_hadir ?? 0),
           total_izin: Number(currentEval?.total_izin ?? 0),
           total_alfa: Number(currentEval?.total_alfa ?? 0),
-          attendance_percentage: Number(currentEval?.attendance_percentage ?? 80),
+          attendance_percentage: attendancePercentage,
           predicate: nextPredicate,
         };
 
@@ -956,8 +960,7 @@ export async function recordBphKeaktifanBonus(input: {
 
   const prevPoints = Number(currentEval?.total_points ?? 0);
   const nextPoints = Math.max(0, prevPoints + deltaPoints);
-  const nextPredicate: EvaluationPredicate =
-    nextPoints >= 850 ? 'Sangat Aktif' : nextPoints >= 600 ? 'Aktif' : 'Perlu Pembinaan';
+  const nextPredicate = computeEvaluationPredicate(nextPoints, Number(currentEval?.attendance_percentage ?? 0));
 
   const updatedEval: MemberEvaluation = sanitizeMemberIdentity({
     user_id: userId,

@@ -1,3 +1,4 @@
+import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   LogOut,
@@ -45,6 +46,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60, DEFAULT_SEEDED_ATTENDANCES_60, DEFAULT_EVALUATIONS_60, computeEvaluationPredicate } from '../lib/defaultRoster';
+import { evaluationRank } from '../lib/evaluationRules';
 import { syncMemberUpdate, normalizeStudentId } from '../lib/memberSync';
 import { formatDateTimeWIB, toDatetimeLocalWIB } from '../lib/dateUtils';
 import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettings';
@@ -461,6 +463,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [searchMember, setSearchMember] = useState('');
   const [selectedDivisionFilter, setSelectedDivisionFilter] = useState<string>('Semua');
   const [selectedReportMember, setSelectedReportMember] = useState<MemberEvaluation | null>(null);
+  const canPrintMemberReport = user.role === 'admin' || user.role === 'superadmin';
+  const openMemberReport = (member: MemberEvaluation) => {
+    if (canPrintMemberReport) setSelectedReportMember(member);
+  };
   const [selectedEventForPrintAttendance, setSelectedEventForPrintAttendance] = useState<{
     event: any;
     participants: any[];
@@ -1068,7 +1074,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             const { data: profileIds } = await supabase
               .from('profiles')
               .select('id')
-              .or(`npm.eq.${cleanUserNpm},nim.eq.${cleanUserNpm}`);
+              .or(identityFilter(['npm', cleanUserNpm], ['nim', cleanUserNpm]));
             
             if (profileIds && profileIds.length > 0) {
               const ids = profileIds.map((p: any) => p.id);
@@ -1604,11 +1610,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   // Hapus Anggota dari Whitelist
-  const handleDeleteWhitelist = async (identifier: string) => {
+  const handleDeleteWhitelist = async (identifier: string, npm: string) => {
+    if (!npm) return showToast('NPM utama anggota tidak ditemukan.', 'error');
     if (!confirm(`Yakin ingin menghapus ${identifier} dari daftar SK Whitelist?`)) return;
 
+    if (!user.id.startsWith('demo-')) {
+      const { data, error } = await supabase.from('authorized_members')
+        .delete().eq('npm', npm).select('npm').maybeSingle();
+      if (error || !data) return showToast('Anggota tidak dapat dihapus dari daftar resmi.', 'error');
+    }
+
     // Hapus dari state dan overrides lokal secara instan
-    setWhitelistMembers((prev) => prev.filter((m) => m.npm !== identifier && m.nim !== identifier));
+    setWhitelistMembers((prev) => prev.filter((m) => m.npm !== npm));
     try {
       const raw = localStorage.getItem('simak_whitelist_overrides');
       if (raw) {
@@ -1618,19 +1631,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       }
     } catch {}
 
-    if (user.id.startsWith('demo-')) {
-      showToast(`NPM ${identifier} berhasil dihapus dari SK Whitelist.`, 'info');
-      return;
-    }
-
-    try {
-      await (supabase.from('authorized_members') as any)
-        .delete()
-        .or(`npm.eq.${identifier},nim.eq.${identifier}`);
-      showToast(`NPM ${identifier} berhasil dihapus dari SK Whitelist.`, 'info');
-    } catch (err: any) {
-      console.warn('Database note:', err);
-    }
+    showToast(`NPM ${identifier} berhasil dihapus dari SK Whitelist.`, 'success');
   };
 
   // Hapus Semua Anggota dari Whitelist
@@ -1945,7 +1946,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       // Notifikasi Push Web PWA jika sesi baru saja dibuka
       if (nextStatus && targetEv) {
-        notifySessionOpened(targetEv.title, targetEv.points || 15);
+        notifySessionOpened(targetEv.title, targetEv.points || 100);
       }
 
       // Catat Audit Trail Log
@@ -1955,7 +1956,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         actionType: 'EVENT_SESSION_TOGGLE',
         target: targetEv?.title || eventId,
         description: nextStatus
-          ? `Membuka sesi presensi untuk agenda "${targetEv?.title || eventId}" (+${targetEv?.points || 15} Poin).`
+          ? `Membuka sesi presensi untuk agenda "${targetEv?.title || eventId}" (+${targetEv?.points || 100} Poin).`
           : `Mengunci sesi presensi untuk agenda "${targetEv?.title || eventId}".`,
       });
 
@@ -2055,7 +2056,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       `Konfirmasi Presensi BPH:\n\n` +
       `Nama: ${user.fullName} (BPH)\n` +
       `Kegiatan: ${ev.title}\n` +
-      `Bobot Poin: +${ev.points || 15} Poin\n\n` +
+      `Bobot Poin: +${ev.points || 100} Poin\n\n` +
       `Catat kehadiran mandiri Anda sekarang?`
     );
     if (!confirmAtt) return;
@@ -2073,9 +2074,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         userDivision: user.division || 'BPH',
         userRole: user.role || 'admin',
         eventTitle: ev.title,
-        eventPoints: ev.points || 15,
+        eventPoints: ev.points || 100,
         eventCategory: ev.category,
         eventDate: ev.event_date,
+        agendaCount: events.length,
         status: 'hadir',
         verified: true,
       });
@@ -2129,7 +2131,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         });
       }
 
-      showToast(`✓ Presensi Mandiri BPH Berhasil! (+${ev.points || 15} Poin)`, 'success');
+      showToast(`✓ Presensi Mandiri BPH Berhasil! (+${ev.points || 100} Poin)`, 'success');
     } catch (err: any) {
       showToast('Gagal mencatat presensi BPH: ' + (err.message || 'Terjadi kesalahan sistem'), 'error');
     } finally {
@@ -2143,7 +2145,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setEditEventTitle(ev.title);
     setEditEventCategory(ev.category);
     setEditEventDate(toDatetimeLocalWIB(ev.event_date));
-    setEditEventPoints(ev.points || 15);
+    setEditEventPoints(ev.points || 100);
     setEditEventToken(ev.qr_token || '');
     setEditEventLocation(ev.location_name || 'Kampus Universitas Majalengka');
     setEditEventRequireLocation(ev.require_location || false);
@@ -2217,7 +2219,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setEditWhiteFullName(item.full_name);
     setEditWhiteDivision(item.division);
     setEditWhiteRole(item.role);
-    setEditWhiteJabatan(item.jabatan || resolveUserJabatan(item));
+    setEditWhiteJabatan(resolveUserJabatan(item));
     setEditWhiteStudyProgram((item as any).study_program || '');
     setEditWhiteSemester(Number((item as any).semester || 5));
     setEditWhiteGender(((item as any).gender as 'L' | 'P') || 'L');
@@ -2405,7 +2407,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       const { data: profData } = await supabase
         .from('profiles')
         .select('id, full_name, npm, nim, division')
-        .or(`npm.eq.${targetNpm},nim.eq.${targetNpm}`)
+        .or(identityFilter(['npm', targetNpm], ['nim', targetNpm]))
         .maybeSingle();
 
       const safeProf = profData ? sanitizeMemberIdentity(profData) : null;
@@ -2416,7 +2418,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       if (!targetUserId) {
         const { data: authData } = await (supabase.from('authorized_members') as any)
           .select('*')
-          .or(`npm.eq.${targetNpm},nim.eq.${targetNpm}`)
+          .or(identityFilter(['npm', targetNpm], ['nim', targetNpm]))
           .maybeSingle();
 
         if (authData) {
@@ -2436,9 +2438,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         userDivision: targetDiv,
         userRole: 'member',
         eventTitle: selectedEventForParticipants.title,
-        eventPoints: selectedEventForParticipants.points || 15,
+        eventPoints: selectedEventForParticipants.points || 100,
         eventCategory: selectedEventForParticipants.category,
         eventDate: selectedEventForParticipants.event_date,
+        agendaCount: events.length,
         status: 'hadir',
         verified: true,
       });
@@ -2538,7 +2541,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           const { data: profData } = await supabase
             .from('profiles')
             .select('id, full_name, npm, nim, division, role')
-            .or(resolvedNpm ? `npm.eq.${resolvedNpm},nim.eq.${resolvedNpm}` : `id.eq.${resolvedUserId}`)
+            .or(resolvedNpm ? identityFilter(['npm', resolvedNpm], ['nim', resolvedNpm]) : identityFilter(['id', resolvedUserId]))
             .maybeSingle();
           if (profData) {
             const safeProf = sanitizeMemberIdentity(profData as any);
@@ -2635,18 +2638,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         userDivision: safeIdentity.division,
         userRole: safeIdentity.role,
         eventTitle: activeQrEvent.title,
-        eventPoints: activeQrEvent.points || 15,
+        eventPoints: activeQrEvent.points || 100,
         eventCategory: activeQrEvent.category,
         eventDate: activeQrEvent.event_date,
+        agendaCount: events.length,
         status: 'hadir',
         verified: true,
       });
 
       setBphScanResult({
         type: 'success',
-        message: `${finalName} (${finalNpm}) berhasil dicatat hadir (+${activeQrEvent.points || 15} Poin)!`,
+        message: `${finalName} (${finalNpm}) berhasil dicatat hadir (+${activeQrEvent.points || 100} Poin)!`,
       });
-      showToast(`Presensi ${finalName} tercatat (+${activeQrEvent.points || 15} Poin)`, 'success');
+      showToast(`Presensi ${finalName} tercatat (+${activeQrEvent.points || 100} Poin)`, 'success');
       loadAdminData();
     } catch (err: any) {
       setBphScanResult({
@@ -2775,10 +2779,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   // Setujui Izin / Delegasi dengan Broadcast Realtime ke HP Anggota
   const handleApproveIzin = async (id: string, isDelegasi = false) => {
     const delegasiPts = getPointSettings().delegasiPoints;
-    // 1. Eksekusi sinkronisasi terpadu (update riwayat personal dan leaderboard)
-    await approveAttendanceSync(id, isDelegasi);
-
     if (user.id.startsWith('demo-') || id.startsWith('delegasi-') || id.startsWith('izin-')) {
+      await approveAttendanceSync(id, isDelegasi);
       setPendingIzin(pendingIzin.filter((p) => p.id !== id));
       showToast(
         isDelegasi
@@ -2791,7 +2793,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
 
     try {
-      await (supabase.from('attendances') as any).update({ verified: true }).eq('id', id);
+      const { data, error } = await supabase.from('attendances')
+        .update({ verified: true })
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('Pengajuan tidak ditemukan atau tidak dapat diperbarui.');
+      await approveAttendanceSync(id, isDelegasi);
       setPendingIzin(pendingIzin.filter((p) => p.id !== id));
       const approvedTarget = pendingIzin.find((p) => p.id === id);
       recordAuditLog({
@@ -2907,7 +2916,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         delegasiCount,
         keaktifanCount,
         m.total_points,
-        index + 1,
+        evaluationRank(m.total_points, evaluations),
         `"${m.predicate}"`,
       ];
     });
@@ -3860,7 +3869,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setSelectedReportMember(m)}
+                                    onClick={() => openMemberReport(m)}
                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 transition cursor-pointer text-[10px]"
                                     title="Cetak Rapor Keaktifan & Rekomendasi Beasiswa BI"
                                   >
@@ -3984,7 +3993,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
                           </div>
                           <button
-                            onClick={() => setSelectedReportMember(p1)}
+                            onClick={() => openMemberReport(p1)}
                             className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5 text-slate-600" />
@@ -4037,7 +4046,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
                           </div>
                           <button
-                            onClick={() => setSelectedReportMember(p0)}
+                            onClick={() => openMemberReport(p0)}
                             className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/20"
                           >
                             <Printer className="w-3.5 h-3.5" />
@@ -4088,7 +4097,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
                         </div>
                           <button
-                            onClick={() => setSelectedReportMember(p2)}
+                            onClick={() => openMemberReport(p2)}
                             className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5 text-slate-600" />
@@ -4147,11 +4156,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {filteredEvaluations.map((rawEv, index) => {
+                      {filteredEvaluations.map((rawEv) => {
                         const ev = sanitizeMemberIdentity(rawEv);
-                        const isTop1 = index === 0;
-                        const isTop2 = index === 1;
-                        const isTop3 = index === 2;
+                        const rank = evaluationRank(ev.total_points, evaluations);
+                        const isTop1 = rank === 1;
+                        const isTop2 = rank === 2;
+                        const isTop3 = rank === 3;
 
                         return (
                           <tr
@@ -4174,7 +4184,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   #3
                                 </span>
                               ) : (
-                                <span className="text-slate-400 font-mono text-xs">#{index + 1}</span>
+                                <span className="text-slate-400 font-mono text-xs">#{rank}</span>
                               )}
                             </td>
 
@@ -4260,7 +4270,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                             <td className="py-3.5 px-4 text-center">
                               <button
-                                onClick={() => setSelectedReportMember(ev)}
+                                onClick={() => openMemberReport(ev)}
                                 className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 text-xs font-bold transition flex items-center gap-1 mx-auto cursor-pointer shadow-xs active:scale-95"
                                 title="Download / Cetak PDF Rapor Resmi Bank Indonesia"
                               >
@@ -4368,20 +4378,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <td className="py-3.5 px-4 font-medium text-slate-600">{w.division}</td>
                             <td className="py-3.5 px-4 text-center">
                               {(() => {
-                                const jab = (w as any).jabatan || resolveUserJabatan(w);
-                                if (jab === 'Ketua') {
+                                const jab = resolveUserJabatan(w);
+                                if (jab === 'Ketua Umum') {
                                   return (
                                     <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-black shadow-xs">
                                       <Crown className="w-3 h-3 text-amber-600" />
-                                      <span>Ketua</span>
+                                      <span>Ketua Umum</span>
                                     </span>
                                   );
                                 }
-                                if (jab === 'Wakil Ketua') {
+                                if (jab === 'Wakil Ketua Umum') {
                                   return (
                                     <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 text-[10px] font-black shadow-xs">
                                       <Shield className="w-3 h-3 text-indigo-600" />
-                                      <span>Wakil Ketua</span>
+                                      <span>Wakil Ketua Umum</span>
                                     </span>
                                   );
                                 }
@@ -4442,7 +4452,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <Pencil className="w-4 h-4" />
                                 </button>
                                 <button
-                                  onClick={() => handleDeleteWhitelist(identifier)}
+                                  onClick={() => handleDeleteWhitelist(identifier, w.npm)}
                                   className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
                                   title="Hapus dari SK Whitelist"
                                 >
@@ -5164,7 +5174,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       setWhiteDivision(div);
                       if (div === 'BPH') {
                         setWhiteRole('admin');
-                        setWhiteJabatan('Ketua');
+                        setWhiteJabatan('Ketua Umum');
                       } else if (div === 'Belum Ada Divisi') {
                         setWhiteRole('member');
                         setWhiteJabatan('Penerima Beasiswa Baru');
@@ -5341,7 +5351,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       if (div === 'BPH') {
                         setEditWhiteRole('admin');
                         if (!editWhiteJabatan || editWhiteJabatan === 'Anggota' || editWhiteJabatan === 'Kepala Divisi') {
-                          setEditWhiteJabatan('Ketua');
+                          setEditWhiteJabatan('Ketua Umum');
                         }
                       } else if (div === 'Belum Ada Divisi') {
                         setEditWhiteRole('member');
@@ -5638,7 +5648,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
 
       {/* Modal Cetak Rapor Keaktifan & Rekomendasi Beasiswa Bank Indonesia */}
-      {selectedReportMember && (
+      {canPrintMemberReport && selectedReportMember && (
         <MemberReportModal
           evaluation={selectedReportMember}
           onClose={() => setSelectedReportMember(null)}

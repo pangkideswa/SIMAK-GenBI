@@ -1,4 +1,6 @@
+import { identityFilter } from './identityFilter';
 import { supabase } from './supabase';
+import { computeEvaluationPredicate } from './evaluationRules';
 import { Event as EventType } from '../types/database';
 import { normalizeStudentId } from './memberSync';
 import {
@@ -132,7 +134,7 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
     title: eventPayload.title || 'Agenda Baru',
     category: eventPayload.category || 'Proker',
     event_date: eventPayload.event_date || new Date().toISOString(),
-    points: Number(eventPayload.points || 15),
+    points: Number(eventPayload.points || 100),
     qr_token: (eventPayload.qr_token || 'TOKEN').toUpperCase(),
     is_active: eventPayload.is_active ?? true,
     require_location: eventPayload.require_location ?? false,
@@ -359,7 +361,7 @@ export async function deleteAttendanceRecord(
     if (currentEval) {
       const nextPts = Math.max(0, (currentEval.total_points || 0) - (deductionPoints > 0 ? deductionPoints : 100));
       const nextHadir = Math.max(0, (currentEval.total_hadir || 1) - 1);
-      const nextPredicate = nextPts >= 850 ? 'Sangat Aktif' : nextPts >= 600 ? 'Aktif' : 'Perlu Pembinaan';
+      const nextPredicate = computeEvaluationPredicate(nextPts, Number(currentEval.attendance_percentage ?? 0));
 
       updatedEval = {
         ...currentEval,
@@ -454,7 +456,7 @@ export async function deleteAttendanceRecord(
       } else if (targetNpm) {
         await (supabase.from('member_evaluations') as any)
           .update(evalUpdatePayload)
-          .or(`npm.eq.${targetNpm},nim.eq.${targetNpm}`);
+          .or(identityFilter(['npm', targetNpm], ['nim', targetNpm]));
       }
     }
   } catch (err: any) {

@@ -1,3 +1,4 @@
+import { identityFilter } from './identityFilter';
 import { supabase } from './supabase';
 import { Division, Role } from '../types/database';
 import { broadcastMemberUpdated } from './meshSync';
@@ -186,7 +187,7 @@ export async function syncMemberUpdate(payload: MemberSyncPayload): Promise<{
   const updateTableSafely = async (tableName: string) => {
     const { data: updatedRows, error } = await (supabase.from(tableName) as any)
       .update(dbDataWithJabatan)
-      .or(`npm.eq.${cleanId},nim.eq.${cleanId}`)
+      .or(identityFilter(['npm', cleanId], ['nim', cleanId]))
       .select('npm');
 
     if (error) {
@@ -196,12 +197,12 @@ export async function syncMemberUpdate(payload: MemberSyncPayload): Promise<{
         const coreWithJabatan = payload.jabatan ? { ...baseDbData, jabatan: payload.jabatan.trim() } : baseDbData;
         const { data: retryRows, error: retryErr } = await (supabase.from(tableName) as any)
           .update(coreWithJabatan)
-          .or(`npm.eq.${cleanId},nim.eq.${cleanId}`)
+          .or(identityFilter(['npm', cleanId], ['nim', cleanId]))
           .select('npm');
         if (retryErr) {
           await (supabase.from(tableName) as any)
             .update(baseDbData)
-            .or(`npm.eq.${cleanId},nim.eq.${cleanId}`);
+            .or(identityFilter(['npm', cleanId], ['nim', cleanId]));
         } else if (tableName === 'authorized_members' && (!retryRows || retryRows.length === 0)) {
           await (supabase.from('authorized_members') as any).upsert({
             npm: cleanId,

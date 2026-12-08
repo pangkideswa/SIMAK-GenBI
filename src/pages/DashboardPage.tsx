@@ -1,3 +1,4 @@
+import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   LogOut,
@@ -18,7 +19,6 @@ import {
   CheckCircle,
   Hourglass,
   CalendarX,
-  Copy,
   ChevronRight,
   Wifi,
   Info,
@@ -42,11 +42,13 @@ import {
   Trash2,
   Lock,
 } from 'lucide-react';
-import { QRCodeSVG, QRCodeCanvas } from 'qrcode.react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import html2canvas from 'html2canvas-pro';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60, DEFAULT_SEEDED_ATTENDANCES_60, DEFAULT_EVALUATIONS_60, computeEvaluationPredicate } from '../lib/defaultRoster';
+import { evaluationRank } from '../lib/evaluationRules';
+import { serverAttendanceEnabled, submitServerAttendance } from '../lib/serverAttendance';
 import { resolveUserJabatan } from '../lib/roleMaster';
 import { uploadProofToGDrive } from '../lib/gdrive';
 import { normalizeStudentId, syncMemberUpdate } from '../lib/memberSync';
@@ -71,7 +73,6 @@ import {
   purgeSuperAdminFromCache,
   isEventAttendedByUser,
 } from '../lib/attendanceSync';
-import { MemberReportModal } from '../components/MemberReportModal';
 import { MubesAwardsMemberView } from '../components/MubesAwardsMemberView';
 import { getMubesAwardsState, initMubesAwardsRealtime, fetchMubesAwardsCloud } from '../lib/awardsSync';
 import { getLeaderboardPublishState, LeaderboardPublishState } from '../lib/leaderboardPublish';
@@ -366,12 +367,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           return null;
         }
       })(),
-      total_points: user.role === 'admin' ? 95 : user.role === 'kadiv' ? 85 : 60,
-      total_hadir: user.role === 'admin' ? 7 : user.role === 'kadiv' ? 6 : 4,
+      total_points: 0,
+      total_hadir: 0,
       total_izin: 0,
       total_alfa: 0,
-      attendance_percentage: 100,
-      predicate: 'Sangat Aktif',
+      attendance_percentage: 0,
+      predicate: 'Anggota Baru',
     };
   });
 
@@ -436,7 +437,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }, []);
 
   // Ref Kartu ID untuk Export PNG
-  const memberCardRef = useRef<HTMLDivElement | null>(null);
+  const memberCardRefs = useRef<Record<'front' | 'back', HTMLDivElement | null>>({ front: null, back: null });
   const proofFileInputRef = useRef<HTMLInputElement | null>(null);
   const delegasiFileInputRef = useRef<HTMLInputElement | null>(null);
   const delegasiCameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -543,7 +544,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Pop-up Notifikasi Berhasil Presensi & Sinkronisasi Leaderboard
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [showReportModal, setShowReportModal] = useState(false);
 
   // Form Ubah Password / PIN Mandiri State
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -896,7 +896,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           const { data: profByNpm } = await supabase
             .from('profiles')
             .select('*')
-            .or(`npm.eq.${myCleanId},nim.eq.${myCleanId}`)
+            .or(identityFilter(['npm', myCleanId], ['nim', myCleanId]))
             .maybeSingle();
           p = profByNpm;
         } catch {}
@@ -1059,12 +1059,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               phone: editPhone.trim() || null,
               study_program: editStudyProgram.trim() || null,
               bio: editBio.trim() || null,
-            }).or(`npm.eq.${cleanNpm},nim.eq.${cleanNpm}`);
+            }).or(identityFilter(['npm', cleanNpm], ['nim', cleanNpm]));
 
             // Update member_evaluations agar sinkron di leaderboard & rapor
             await (supabase.from('member_evaluations') as any).update({
               full_name: editFullName.trim(),
-            }).or(`user_id.eq.${user.id},npm.eq.${cleanNpm}`);
+            }).or(identityFilter(['user_id', user.id], ['npm', cleanNpm]));
           }
         } catch (dbErr) {
           console.warn('Supabase sync note:', dbErr);
@@ -1983,9 +1983,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
     const cleanupOffline = initOfflineQueueSync(
       async (queued) => {
+        if (queued.userId !== user.id) return false;
         try {
-          await handleProcessAttendanceToken(queued.token);
-          return true;
+          return await syncQueuedAttendance(queued);
         } catch {
           return false;
         }
@@ -2144,9 +2144,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setIsSyncingQueue(true);
     try {
       const processed = await flushOfflineQueue(async (queued) => {
+        if (queued.userId !== user.id) return false;
         try {
-          await handleProcessAttendanceToken(queued.token);
-          return true;
+          return await syncQueuedAttendance(queued);
         } catch {
           return false;
         }
@@ -2316,7 +2316,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       ? `${baseLocation} (Wajib Presensi GPS di Lokasi)`
       : baseLocation;
 
-    const text = `📢 *PENGUMUMAN KEGIATAN GENBI UNMA* 📢\n\n📌 *Acara*: ${ev.title}\n📂 *Kategori*: ${ev.category}\n🕒 *Waktu*: ${dateFormatted}\n📍 *Lokasi*: ${locationText}\n🎖️ *Bobot Poin*: +${ev.points} Poin Keaktifan\n🔑 *Kode Token Presensi*: ${ev.qr_token}\n\nMohon seluruh rekan-rekan penerima beasiswa Bank Indonesia hadir tepat waktu dan mengisi presensi via SIMAK GENBI:\n👉 ${window.location.origin}\n\n#GenBIUNMA #EnergiUntukNegeri #BankIndonesia`;
+    const text = `📢 *PENGUMUMAN KEGIATAN GENBI UNMA* 📢\n\n📌 *Acara*: ${ev.title}\n📂 *Kategori*: ${ev.category}\n🕒 *Waktu*: ${dateFormatted}\n📍 *Lokasi*: ${locationText}\n🎖️ *Bobot Poin*: +${ev.points} Poin Keaktifan\n\nMohon seluruh rekan-rekan penerima beasiswa Bank Indonesia hadir tepat waktu dan mengisi presensi via SIMAK GENBI:\n👉 ${window.location.origin}\n\n#GenBIUNMA #EnergiUntukNegeri #BankIndonesia`;
 
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
   };
@@ -2447,31 +2447,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     return Math.round(R * c);
   };
 
-  // Render & Unduh Smart ID Card Vertikal Resmi SIMAK GENBI (100% Identik & Presisi dengan Preview via html2canvas 3x Scale)
   const handleDownloadCardPng = async () => {
-    if (!memberCardRef.current) return;
+    const { front, back } = memberCardRefs.current;
+    if (!front || !back || isDownloadingCard) return;
     setIsDownloadingCard(true);
     try {
-      const cardEl = memberCardRef.current;
-      const canvas = await html2canvas(cardEl, {
-        scale: 3, // Skala 3x Ultra-HD Retina (990 x 1564 px) untuk hasil unduhan super tajam dan jernih
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: null,
-        logging: false,
-      });
+      const options = { scale: 3, useCORS: true, backgroundColor: null, logging: false };
+      const frontCanvas = await html2canvas(front, options);
+      const backCanvas = await html2canvas(back, options);
+      const canvas = document.createElement('canvas');
+      const gap = 36;
+      canvas.width = frontCanvas.width + gap + backCanvas.width;
+      canvas.height = Math.max(frontCanvas.height, backCanvas.height);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas tidak tersedia.');
+      context.drawImage(frontCanvas, 0, 0);
+      context.drawImage(backCanvas, frontCanvas.width + gap, 0);
 
       const image = canvas.toDataURL('image/png');
       const link = document.createElement('a');
       link.href = image;
-      const sideName = cardSide === 'front' ? 'Depan' : 'Belakang';
-      link.download = `SmartID_SIMAK_GENBI_${profile.npm || profile.nim}_${sideName}.png`;
+      link.download = `SmartID_SIMAK_GENBI_${profile.npm || profile.nim}_Depan-Belakang.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast(`Smart ID Card (${sideName}) berhasil diunduh dengan kualitas HD!`, 'success');
-    } catch (err: any) {
-      showToast('Gagal mengunduh kartu digital: ' + (err?.message || ''), 'error');
+      showToast('Bagian depan dan belakang ID Card berhasil diunduh.', 'success');
+    } catch {
+      showToast('ID Card gagal diunduh. Coba lagi.', 'error');
     } finally {
       setIsDownloadingCard(false);
     }
@@ -2500,6 +2502,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setScannerMessage(null);
 
     try {
+      if (serverAttendanceEnabled) {
+        let result;
+        try {
+          result = await submitServerAttendance(user.id, cleanToken);
+        } catch (error) {
+          if (!(error instanceof Error) || error.message !== 'Lokasi presensi tidak valid.') throw error;
+          if (!navigator.geolocation) throw new Error('Perangkat tidak mendukung akses lokasi.');
+          const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(
+              resolve,
+              () => reject(new Error('Izinkan akses lokasi untuk mencatat presensi.')),
+              { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 },
+            );
+          });
+          result = await submitServerAttendance(user.id, cleanToken, position.coords.latitude, position.coords.longitude);
+        }
+        resetRateLimit(tokenRateKey);
+        setShowScanModal(false);
+        void stopCameraScanner().catch(() => {});
+        showToast(result.alreadyRecorded ? 'Kehadiran sudah tercatat.' : 'Kehadiran dikonfirmasi server.',
+          result.alreadyRecorded ? 'info' : 'success');
+        void fetchAttendances();
+        return true;
+      }
       const matchedEvent = events.find(
         (e) => e.qr_token.toUpperCase() === cleanToken.toUpperCase()
       );
@@ -2535,7 +2561,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         showToast(`Anda sudah tercatat hadir pada agenda "${matchedEvent.title}".`, 'info');
         isProcessingScanRef.current = false;
         setIsSubmittingAttendance(false);
-        return;
+        return true;
       }
 
       let userLat: number | null = null;
@@ -2600,6 +2626,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         eventPoints: matchedEvent.points,
         eventCategory: matchedEvent.category,
         eventDate: matchedEvent.event_date,
+        agendaCount: events.length,
         status: 'hadir',
         verified: true,
         userLat,
@@ -2672,7 +2699,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       });
       setShowSuccessModal(true);
       showToast(`Presensi berhasil: ${matchedEvent.title} (+${matchedEvent.points} Poin)!`, 'success');
+      return navigator.onLine;
     } catch (err: any) {
+      if (serverAttendanceEnabled && err.message === 'Token presensi tidak valid.') {
+        recordFailedAttempt(tokenRateKey, 3, 20);
+      }
       setScannerMessage({
         type: 'error',
         text: err.message || 'Gagal memproses presensi.',
@@ -2684,6 +2715,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         isProcessingScanRef.current = false;
       }
     }
+  };
+
+  const syncQueuedAttendance = async (item: { token: string; userLat?: number | null; userLng?: number | null }) => {
+    if (!serverAttendanceEnabled) return (await handleProcessAttendanceToken(item.token)) === true;
+    await submitServerAttendance(user.id, item.token, item.userLat, item.userLng);
+    await fetchAttendances();
+    return true;
   };
 
   // Submit Ajukan Izin dengan Integrasi Google Drive (Mesin SIAPOS) & Supabase
@@ -3076,7 +3114,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {profile.role === 'admin' ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-blue-100 text-blue-900 border border-blue-200 shadow-xs">
                 <ShieldCheck className="w-3.5 h-3.5 text-blue-700" />
-                {profile.jabatan || 'BPH Komisariat'}
+                {resolveUserJabatan(profile)}
               </span>
             ) : profile.role === 'kadiv' ? (
               <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-xs">
@@ -3167,8 +3205,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                {profile.fullName}
+                Halo, {profile.fullName}
               </h2>
+              {profile.division === 'Belum Ada Divisi' && (
+                <p className="mt-1 text-sm text-slate-600">Divisi belum ditetapkan oleh BPH.</p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/90 border border-slate-200 shadow-xs text-slate-700">
@@ -3225,18 +3266,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     onClick={handleDownloadCardPng}
                     disabled={isDownloadingCard}
                     className="flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold text-[11px] sm:text-xs shadow-md shadow-blue-600/20 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    title="Unduh Kartu Gambar PNG Format Standar KTM (300 DPI)"
+                    title="Unduh bagian depan dan belakang ID Card"
+                    aria-label={isDownloadingCard ? 'Mengunduh ID Card' : 'Unduh bagian depan dan belakang ID Card'}
                   >
                     <Download className={`w-3.5 h-3.5 ${isDownloadingCard ? 'animate-bounce' : ''}`} />
-                    <span className="hidden sm:inline">{isDownloadingCard ? 'Mengunduh...' : 'Unduh'}</span>
+                    <span className="hidden sm:inline">{isDownloadingCard ? 'Mengunduh...' : 'Unduh ID Card'}</span>
                   </button>
                 </div>
               </div>
 
               {/* KARTU IDENTITAS VERTIKAL RESMI SIMAK GENBI (SMART ID CARD) */}
+              <div className="relative">
+              {(['front', 'back'] as const).map((side) => (
               <div
-                ref={memberCardRef}
-                className="relative max-w-[330px] w-full mx-auto rounded-[32px] overflow-hidden select-none transition-all duration-300 shadow-2xl shadow-blue-950/40 border border-white/20"
+                key={side}
+                ref={(element) => { memberCardRefs.current[side] = element; }}
+                aria-hidden={side !== cardSide}
+                inert={side !== cardSide}
+                className={`${side === cardSide ? 'relative' : 'absolute top-0 right-[200vw] pointer-events-none'} max-w-[330px] w-full mx-auto rounded-[32px] overflow-hidden select-none transition-all duration-300 shadow-2xl shadow-blue-950/40 border border-white/20`}
                 style={{
                   aspectRatio: '1 / 1.58',
                   background: 'linear-gradient(155deg, #061127 0%, #0d2556 42%, #143575 75%, #081736 100%)',
@@ -3257,7 +3304,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   <div className="w-12 h-2 rounded-full bg-white/20 border border-white/30 shadow-inner" />
                 </div>
 
-                {cardSide === 'front' ? (
+                {side === 'front' ? (
                   /* ================= TAMPAK DEPAN (SMART ID VERTIKAL RESMI SIMAK GENBI) ================= */
                   <div className="h-[calc(100%-20px)] flex flex-col justify-between relative px-5 pt-1 pb-4 text-white">
                     {/* Header: Logo Resmi & Brand SIMAK GENBI */}
@@ -3339,15 +3386,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                       <div className="mt-1.5 flex justify-center">
                         {(() => {
-                          const jab = profile.jabatan || resolveUserJabatan({ role: profile.role, division: profile.division });
-                          if (jab && jab !== 'Anggota') {
-                            return (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-500 text-white font-black text-[9px] uppercase tracking-wider shadow-sm border border-blue-400/40">
-                                {profile.role === 'admin' && <ShieldCheck className="w-2.5 h-2.5 text-white" />}
-                                {jab}
-                              </span>
-                            );
-                          }
                           if (profile.role === 'kadiv') {
                             return (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-black text-[9px] uppercase tracking-wider shadow-sm">
@@ -3359,13 +3397,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             return (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-500 text-white font-black text-[9px] uppercase tracking-wider shadow-sm border border-blue-400/40">
                                 <ShieldCheck className="w-2.5 h-2.5 text-white" />
-                                BPH Komisariat
+                                {resolveUserJabatan(profile)}
                               </span>
                             );
                           }
                           return (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/15 text-blue-100 font-bold text-[9px] uppercase tracking-wider border border-white/20">
-                              Anggota GenBI
+                              Anggota
                             </span>
                           );
                         })()}
@@ -3445,15 +3483,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 )}
               </div>
 
-              {/* Hidden Canvas untuk Generate Smart ID Card Download PNG */}
-              <div style={{ display: 'none' }} aria-hidden="true">
-                <QRCodeCanvas
-                  id="member-qr-canvas"
-                  value={`GENBI-MEMBER:${profile.id}:${profile.npm || profile.nim}:${profile.division}`}
-                  size={256}
-                  level="H"
-                  includeMargin={false}
-                />
+              ))}
               </div>
 
               {/* Quick Actions (Presensi QR, Tugas Delegasi BI Wilayah 9 & 10, Ajukan Izin) */}
@@ -3488,7 +3518,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                   <div className="text-left flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="block text-xs font-black text-slate-900 truncate">Tugas Delegasi</span>
+                      <span className="block text-xs font-black leading-tight text-slate-900">Tugas Delegasi</span>
                       <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 text-[9px] font-black shadow-xs shrink-0 tracking-tight">
                         +{pointSettings.delegasiPoints} P
                       </span>
@@ -3552,11 +3582,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           : 'bg-rose-50 text-rose-700 border-rose-200'
                       }`}
                     >
-                      {evaluation.predicate}
+                      {evaluation.predicate === 'Anggota Baru' ? 'Belum dinilai' : evaluation.predicate}
                     </span>
                   </div>
                   <span className="text-xs font-extrabold text-blue-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100">
-                    {evaluation.attendance_percentage}% Tingkat Kehadiran
+                    {evaluation.predicate === 'Anggota Baru' ? 'Kehadiran belum dinilai' : `${evaluation.attendance_percentage}% Tingkat Kehadiran`}
                   </span>
                 </div>
 
@@ -3588,17 +3618,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                 </div>
 
-                {/* Tombol Cetak Rapor Keaktifan Resmi Bank Indonesia */}
-                <div className="pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setShowReportModal(true)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black text-xs shadow-md shadow-blue-600/25 flex items-center justify-center gap-2 transition cursor-pointer"
-                  >
-                    <Award className="w-4 h-4 text-amber-300" />
-                    <span>Cetak Rapor Keaktifan & Rekomendasi BI (PDF)</span>
-                  </button>
-                </div>
               </div>
 
               {/* Navigation Tabs (Agenda vs Riwayat vs Panduan Poin) */}
@@ -3787,13 +3806,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                     type="button"
                                     onClick={() => {
                                       isProcessingScanRef.current = false;
-                                      setManualToken(agenda.qr_token);
+                                      setManualToken('');
                                       setShowScanModal(true);
                                       setScanMode('manual');
                                     }}
                                     className="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition"
                                   >
-                                    <span>Presensi Cepat</span>
+                                    <span>Masukkan Token</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
                                   </button>
                                 )}
@@ -3813,37 +3832,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                   <span>{agenda.location_name || 'Kampus Universitas Majalengka'}</span>
                                 </div>
                               </div>
-
-                              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                                <div className="flex items-center gap-1.5 text-slate-500">
-                                  <span>Token Sesi:</span>
-                                  <span className="font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                                    {agenda.qr_token}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-1.5 sm:gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleShareWhatsApp(agenda)}
-                                    className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 font-bold transition flex items-center gap-1 cursor-pointer border border-emerald-200/60 shadow-2xs"
-                                    title="Bagikan info acara ke WhatsApp"
-                                  >
-                                    <Share2 className="w-3.5 h-3.5" />
-                                    <span className="hidden sm:inline">Share WA</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(agenda.qr_token);
-                                      showToast(`Token "${agenda.qr_token}" disalin!`, 'info');
-                                    }}
-                                    className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold transition flex items-center gap-1 cursor-pointer border border-slate-200 shadow-2xs"
-                                    title="Salin token ke clipboard"
-                                  >
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span className="hidden sm:inline">Salin</span>
-                                  </button>
-                                </div>
+                              <div className="pt-2 border-t border-slate-100 flex justify-end text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleShareWhatsApp(agenda)}
+                                  className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl bg-emerald-50 text-emerald-700 font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Share2 className="w-3.5 h-3.5" />
+                                  Bagikan agenda
+                                </button>
                               </div>
                             </div>
                           );
@@ -4013,17 +4010,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                   // 2. TAMPILAN LEADERBOARD UNTUK KADIV (DIVISI SENDIRI) ATAU ANGGOTA (JIKA SUDAH TERBIT)
                   const effectiveDivision = isKadiv ? kadivDivision : selectedLeaderboardDivision;
-                  const divisionMembers = leaderboard
+                  const rankedMembers = leaderboard
                     .filter((m) => !isSuperAdminAccount(m))
-                    .map((m) => sanitizeMemberIdentity(m))
-                    .filter(
+                    .map((m) => sanitizeMemberIdentity(m));
+                  const divisionMembers = rankedMembers.filter(
                       (m) => effectiveDivision === 'Semua' || m.division === effectiveDivision
                     );
 
                   // Deteksi anggota bermasalah / jarang hadir khusus untuk Kepala Divisi
                   const lowActiveMembers = isKadiv
                     ? divisionMembers.filter(
-                        (m) => (m.total_points || 0) < 50 || m.predicate === 'Perlu Pembinaan'
+                        (m) => m.predicate === 'Perlu Pembinaan'
                       )
                     : [];
 
@@ -4045,7 +4042,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             </div>
                             <p className="text-[11px] text-slate-500">
                               {isKadiv
-                                ? `Monitoring internal kehadiran & evaluasi poin divisi ${kadivDivision}`
+                                ? 'Nomor peringkat mengacu pada seluruh anggota GenBI UNMA.'
                                 : 'Evaluasi real-time penilaian keaktifan untuk monitoring BPH'}
                             </p>
                           </div>
@@ -4069,22 +4066,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                               Perhatian Kadiv: {lowActiveMembers.length} Anggota Memerlukan Pembinaan Keaktifan
                             </p>
                             <p className="text-[11px] text-amber-800 leading-relaxed">
-                              Anggota dengan akumulasi di bawah standar kelulusan (50 Poin):{' '}
+                              Anggota dengan predikat Perlu Pembinaan:{' '}
                               <strong className="text-amber-950">
                                 {lowActiveMembers.map((m) => m.full_name).join(', ')}
                               </strong>
-                              . Kepala Divisi disarankan melakukan pendekatan persuasif internal agar anggota tidak terkena sanksi administratif beasiswa.
+                              .
                             </p>
                           </div>
                         </div>
                       )}
 
                       {/* Podium Spotlight: Top 3 */}
-                      {divisionMembers.length >= 3 && (() => {
+                      {effectiveDivision === 'Semua' && divisionMembers.length >= 3 && (() => {
                         const topThree = divisionMembers
                           .slice()
                           .sort((a, b) => b.total_points - a.total_points)
                           .slice(0, 3);
+                        if (topThree.some((member, index) => evaluationRank(member.total_points, rankedMembers) !== index + 1) ||
+                            rankedMembers.filter((member) => member.total_points === topThree[2].total_points).length > 1) {
+                          return null;
+                        }
                         return (
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             {/* Juara 2 (Perak) */}
@@ -4287,9 +4288,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                         return (
                           <div className="space-y-2">
-                            {filtered.map((member, idx) => {
+                            {filtered.map((member) => {
                               const isCurrentUser = member.user_id === user.id;
-                              const rankNumber = idx + 1;
+                              const rankNumber = evaluationRank(member.total_points, rankedMembers);
 
                               const statusBadge =
                                 member.predicate === 'Sangat Aktif' ? (
@@ -5472,13 +5473,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         onChange={handleAvatarFileChange}
       />
 
-      {/* Modal Cetak Rapor Keaktifan & Rekomendasi Beasiswa Bank Indonesia */}
-      {showReportModal && (
-        <MemberReportModal
-          evaluation={evaluation}
-          onClose={() => setShowReportModal(false)}
-        />
-      )}
     </div>
   );
 };

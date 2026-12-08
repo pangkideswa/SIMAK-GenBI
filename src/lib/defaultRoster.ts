@@ -1,5 +1,7 @@
 import { Division, Role } from '../types/database';
 import { EXCEL_EVENT_MATRIX } from './excelEventMatrix';
+import { computeEvaluationPredicate } from './evaluationRules';
+export { computeEvaluationPredicate } from './evaluationRules';
 
 export interface SeedMember {
   user_id: string;
@@ -131,7 +133,7 @@ export const DEFAULT_ROSTER_60: SeedMember[] = RAW_BPH_60.map(
       penerimaan,
       division: isKetua ? 'BPH' : 'Belum Ada Divisi',
       role: isKetua ? 'admin' : 'member',
-      jabatan: isKetua ? 'Ketua' : 'Anggota',
+      jabatan: isKetua ? 'Ketua Umum' : 'Anggota',
       is_claimed: true,
       seluruh_hadir,
       seluruh_izin,
@@ -254,15 +256,6 @@ export const DEFAULT_SEEDED_ATTENDANCES_60: SeededAttendanceRecord[] = (() => {
   }
   return records;
 })();
-
-export function computeEvaluationPredicate(
-  totalPoints: number,
-  attendancePercentage: number
-): 'Sangat Aktif' | 'Aktif' | 'Perlu Pembinaan' {
-  if (totalPoints >= 850 && attendancePercentage >= 75) return 'Sangat Aktif';
-  if (totalPoints >= 600 || attendancePercentage >= 50) return 'Aktif';
-  return 'Perlu Pembinaan';
-}
 
 export const DEFAULT_EVALUATIONS_60 = DEFAULT_ROSTER_60.map((m) => {
   const total_points =

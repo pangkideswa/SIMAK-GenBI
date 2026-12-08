@@ -1,3 +1,4 @@
+import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect } from 'react';
 import {
   IdCard,
@@ -15,7 +16,6 @@ import {
   Moon,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { verifyUserPinAsync } from '../lib/authSecurity';
 import { sanitizeMemberIdentity } from '../lib/attendanceSync';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../lib/rateLimiter';
 import { SatelliteLoader } from '../components/SatelliteLoader';
@@ -248,28 +248,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       let emailToLogin = identifier.trim();
 
-      // Cek apakah akun Super Admin (Hak Akses Penuh Sistem & Pengembang)
-      const superAdminPin = import.meta.env.VITE_SUPERADMIN_PIN || 'supergenbi2026';
-      const isSuperAdmin =
-        (emailToLogin.toLowerCase() === 'superadmin' ||
-          emailToLogin.toLowerCase() === 'superadmin@genbi-unma.ac.id') &&
-        pin.trim() === superAdminPin;
-
-      if (isSuperAdmin) {
-        resetRateLimit('login_' + identifier.trim());
-        setTimeout(() => {
-          onLoginSuccess({
-            id: '00000000-0000-0000-0000-000000000001',
-            npm: 'SUPERADMIN',
-            nim: 'SUPERADMIN',
-            fullName: 'Super Admin',
-            division: 'BPH',
-            role: 'superadmin',
-          });
-        }, 150);
-        return;
-      }
-
       // Jika input berupa NPM (tidak mengandung @), wajib sudah terdaftar & diaktivasi di Supabase
       let claimedMemberRecord: any = null;
       let existingProfileRecord: any = null;
@@ -279,11 +257,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           const [{ data: authMember }, { data: profMember }] = await Promise.all([
             (supabase.from('authorized_members') as any)
               .select('*')
-              .or(`npm.eq.${emailToLogin},nim.eq.${emailToLogin}`)
+              .or(identityFilter(['npm', emailToLogin], ['nim', emailToLogin]))
               .maybeSingle(),
             (supabase.from('profiles') as any)
               .select('*')
-              .or(`npm.eq.${emailToLogin},nim.eq.${emailToLogin}`)
+              .or(identityFilter(['npm', emailToLogin], ['nim', emailToLogin]))
               .maybeSingle(),
           ]);
           if (authMember) claimedMemberRecord = authMember;
@@ -341,77 +319,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         : { data: { user: null }, error: { message: 'Database error querying schema' } as any };
 
       if (authError) {
-        // Jika akun sudah berstatus aktif (di authorized_members atau profiles) tetapi Supabase Auth gagal karena
-        // error schema GoTrue pada seed user lama ("Database error querying schema"), izinkan masuk
-        // HANYA jika PIN cocok persis dengan verifyUserPinAsync (genbi123 / PIN kustom yang sah).
-        const isSchemaErr = String(authError.message || '').toLowerCase().includes('querying schema');
-        const profileId = String(existingProfileRecord?.id || '');
-        const isLegacySeedAccount =
-          profileId === 'a1111111-1111-1111-1111-111111111111' ||
-          profileId === 'b2222222-2222-2222-2222-222222222222' ||
-          profileId === 'c3333333-3333-3333-3333-333333333333';
-        const isActivated =
-          Boolean(claimedMemberRecord?.is_claimed === true) ||
-          Boolean(existingProfileRecord?.id);
-
-        if (isActivated && (isSchemaErr || isLegacySeedAccount)) {
-          const isPinValid = await verifyUserPinAsync(identifier, pin);
-          if (isPinValid) {
-            const cleanNpm = String(
-              claimedMemberRecord?.npm ||
-                claimedMemberRecord?.nim ||
-                existingProfileRecord?.npm ||
-                existingProfileRecord?.nim ||
-                identifier
-            ).trim();
-
-            let localOverrides: Record<string, any> = {};
-            try {
-              const raw = localStorage.getItem('simak_whitelist_overrides');
-              if (raw) localOverrides = JSON.parse(raw);
-            } catch {}
-            const ov = localOverrides[cleanNpm];
-
-            const rawId =
-              existingProfileRecord?.id ||
-              claimedMemberRecord?.user_id ||
-              claimedMemberRecord?.id ||
-              `member-${cleanNpm}`;
-            const safeId =
-              cleanNpm !== '2405101088' && rawId === 'a1111111-1111-1111-1111-111111111111'
-                ? cleanNpm === '2414101078'
-                  ? 'genbi-member-59'
-                  : `member-${cleanNpm}`
-                : rawId;
-
-            resetRateLimit('login_' + identifier.trim());
-            onLoginSuccess(
-              sanitizeMemberIdentity({
-                id: safeId,
-                npm: cleanNpm,
-                nim: cleanNpm,
-                fullName:
-                  ov?.full_name ||
-                  claimedMemberRecord?.full_name ||
-                  existingProfileRecord?.full_name ||
-                  'Anggota GenBI',
-                division:
-                  ov?.division ||
-                  claimedMemberRecord?.division ||
-                  existingProfileRecord?.division ||
-                  'Belum Ada Divisi',
-                role:
-                  ov?.role ||
-                  claimedMemberRecord?.role ||
-                  existingProfileRecord?.role ||
-                  'member',
-              })
-            );
-            return;
-          }
-          throw new Error('PIN / Password yang Anda masukkan salah.');
-        }
-
         if (authError.message.toLowerCase().includes('email not confirmed')) {
           setUnconfirmedEmail(emailToLogin);
           throw new Error(
@@ -452,7 +359,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             nim: studentId,
             fullName: ov?.full_name || profile?.full_name || authData.user.user_metadata?.full_name || 'Anggota GenBI',
             division: ov?.division || profile?.division || authData.user.user_metadata?.division || 'Publikasi dan Sosialisasi',
-            role: ov?.role || (profile?.role as 'admin' | 'kadiv' | 'member') || authData.user.user_metadata?.role || 'member',
+            role: authData.user.app_metadata?.simak_role === 'superadmin'
+              ? 'superadmin'
+              : profile?.role === 'admin' || profile?.role === 'kadiv' ? profile.role : 'member',
           })
         );
       }

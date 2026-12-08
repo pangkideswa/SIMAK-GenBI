@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import { X, Printer, ShieldCheck, Award, CheckCircle2 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { formatDateLongIndo } from '../lib/dateUtils';
 import { DEFAULT_ROSTER_60 } from '../lib/defaultRoster';
 import { normalizeStudentId } from '../lib/memberSync';
@@ -52,10 +51,6 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
       : evaluation.predicate === 'Aktif'
       ? 'DIREKOMENDASIKAN UNTUK PERPANJANGAN BEASISWA BANK INDONESIA (PREDIKAT AKTIF)'
       : 'PERLU PEMBINAAN & EVALUASI KHUSUS DARI PENGURUS BPH & PEMBINA';
-
-  const verificationUrl = `${window.location.origin}?verify=doc&npm=${encodeURIComponent(
-    studentId
-  )}&date=${new Date().toISOString().split('T')[0]}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white">
@@ -248,14 +243,12 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
             </div>
           </div>
 
-          {/* Tanda Tangan & QR Code Verifikasi */}
+          {/* Konfirmasi dan tanda tangan BPH */}
           <div className="pt-4 grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-4 items-center sm:items-end print:items-end">
-            {/* QR Code Autentikasi Sistem */}
             <div className="sm:col-span-4 print:col-span-4 flex flex-col items-center justify-center p-2 rounded-xl bg-slate-50 border border-slate-200 text-center">
-              <QRCodeSVG value={verificationUrl} size={64} level="M" />
               <div className="flex items-center gap-1 text-[8px] font-bold text-slate-500 mt-1">
                 <ShieldCheck className="w-2.5 h-2.5 text-blue-600" />
-                <span>SIMAK GENBI Validated</span>
+                <span>Konfirmasi dokumen melalui BPH GenBI UNMA</span>
               </div>
             </div>
 
@@ -274,7 +267,7 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
               {/* Stempel / Digital Sign Placeholder */}
               <div className="py-4 text-center inline-block sm:pr-6 print:pr-6">
                 <div className="inline-block px-3 py-1 rounded-lg border-2 border-dashed border-blue-400 text-[10px] font-black text-blue-700 uppercase tracking-widest bg-blue-50/50">
-                  TERVERIFIKASI SISTEM SIMAK
+                  RUANG PENGESAHAN BPH
                 </div>
               </div>
 

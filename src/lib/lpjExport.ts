@@ -1,4 +1,5 @@
 import XLSX from 'xlsx-js-style';
+import { evaluationRank } from './evaluationRules';
 import {
   DEFAULT_ROSTER_60,
   DEFAULT_SEEDED_ATTENDANCES_60,
@@ -311,7 +312,7 @@ export function exportLpjExcelWorkbook({
     return bAct - aAct;
   });
   const rankByNpm = new Map(
-    rankedList.map((m, idx) => [normalizeStudentId(m.npm || m.nim), idx + 1])
+    rankedList.map((m) => [normalizeStudentId(m.npm || m.nim), evaluationRank(m.total_points, rankedList)])
   );
 
   // Daftar event per pilar beserta tanggalnya
@@ -552,7 +553,7 @@ export function exportLpjExcelWorkbook({
       m.delegasi_count ?? 0,
       m.keaktifan_count ?? 0,
       m.total_points,
-      idx + 1,
+      meta.rank,
       m.predicate,
     ];
   });
