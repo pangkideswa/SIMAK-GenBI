@@ -115,17 +115,15 @@ const RAW_BPH_60: RawBphRow[] = [
 export const DEFAULT_ROSTER_60: SeedMember[] = RAW_BPH_60.map(
   ([no, full_name, study_program, npm, semester, gender, penerimaan, seluruh_hadir, seluruh_izin, seluruh_sakit, delegasi_count, keaktifan_count]) => {
     const isKetua = npm === '2405101088';
-    const user_id = isKetua
-      ? 'a1111111-1111-1111-1111-111111111111'
-      : npm === '2414101058'
-      ? 'c3333333-3333-3333-3333-333333333333'
-      : `genbi-member-${String(no).padStart(2, '0')}`;
+    // UUID autentikasi tidak boleh di-hardcode ke data roster. Akun asli
+    // ditautkan melalui NPM dari profil Supabase.
+    const user_id = `genbi-member-${String(no).padStart(2, '0')}`;
 
     return {
       user_id,
       npm,
       nim: npm,
-      email: isKetua ? 'admin@genbi-unma.ac.id' : makeEmail(full_name, npm),
+      email: makeEmail(full_name, npm),
       full_name,
       study_program,
       semester,

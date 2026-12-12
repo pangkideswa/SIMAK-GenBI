@@ -609,7 +609,6 @@ export function resolveAvatarUrl(userOrItem: any): string | null {
   if (
     rawName.toLowerCase().includes('pangki') ||
     cleanNpm === '2414101078' ||
-    userId.includes('a1111111-1111') ||
     rawEmail.toLowerCase().includes('pangki')
   ) {
     return null;

@@ -34,15 +34,9 @@ export function App() {
               const ov = wl[cleanId];
               if (ov?.full_name) parsed.fullName = ov.full_name;
               if (ov?.division) parsed.division = ov.division;
-              // Jangan pernah turunkan role admin BPH / Ketua Umum (2405101088) menjadi member
-              const isBphAccount =
-                cleanId === '2405101088' ||
-                (parsed.id === 'a1111111-1111-1111-1111-111111111111' && cleanId !== '2414101078') ||
-                parsed.division === 'BPH' ||
-                ov?.division === 'BPH';
-              if (isBphAccount) {
-                parsed.role = 'admin';
-              } else if (ov?.role) {
+              // Role tidak boleh disimpulkan dari UUID lama atau nama divisi.
+              // Cache hanya membantu tampilan; profil Supabase tetap sumber kebenaran.
+              if (ov?.role) {
                 parsed.role = ov.role;
               }
             }
@@ -94,20 +88,12 @@ export function App() {
           const profile = profileData as any;
 
           if (profile) {
-            const isKetuaAuth =
-              profile.id === 'a1111111-1111-1111-1111-111111111111' &&
-              String(profile.npm || '') !== '2414101078';
-            const isFahmiAuth = profile.id === 'c3333333-3333-3333-3333-333333333333' || profile.npm === '2214100048';
             const activeUser: UserSession = sanitizeMemberIdentity({
               id: profile.id,
-              npm: isKetuaAuth
-                ? '2405101088'
-                : isFahmiAuth
-                ? '2414101058'
-                : (profile.npm || profile.nim || session.user.user_metadata?.npm || session.user.user_metadata?.nim || '-'),
-              nim: isKetuaAuth ? '2405101088' : isFahmiAuth ? '2414101058' : (profile.npm || profile.nim || '-'),
-              fullName: isKetuaAuth ? 'Muhamad Agung Aprizal' : isFahmiAuth ? 'Muhamad Fahmi' : profile.full_name,
-              division: isKetuaAuth ? 'BPH' : isFahmiAuth && profile.division === 'Publikasi dan Sosialisasi' ? 'Belum Ada Divisi' : profile.division,
+              npm: profile.npm || profile.nim || session.user.user_metadata?.npm || session.user.user_metadata?.nim || '-',
+              nim: profile.nim || profile.npm || '-',
+              fullName: profile.full_name,
+              division: profile.division,
               role: session.user.app_metadata?.simak_role === 'superadmin'
                 ? 'superadmin'
                 : profile.role === 'admin' || profile.role === 'kadiv' ? profile.role : 'member',

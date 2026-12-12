@@ -79,6 +79,7 @@ import {
 import { fetchEventsCloud, fetchEvaluationsCloud, saveEvaluationCloud, initMeshSync } from '../lib/meshSync';
 import { getAcademicPeriods, AcademicPeriod } from '../lib/periodSync';
 import { Footer } from '../components/Footer';
+import { MobileBottomNav } from '../components/MobileBottomNav';
 import {
   getLeaderboardPublishState,
   setLeaderboardPublishState,
@@ -1093,7 +1094,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         }
 
         // B. Cek dari LocalStorage, localAllAtt, & data resmi Excel (resolusi by ID maupun Judul Agenda)
-        const effectiveBphNpm = user.id === 'a1111111-1111-1111-1111-111111111111' ? '2405101088' : cleanUserNpm;
+        const effectiveBphNpm = cleanUserNpm;
         const pushMatchedEventIds = (evId?: string, evTitle?: string) => {
           if (evId) bphAttList.push(evId);
           const cleanTitle = String(evTitle || '').trim().toLowerCase();
@@ -2987,14 +2988,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const activeEventsCount = events.filter((e) => e.is_active).length;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center relative overflow-x-hidden">
-      {/* Background Ambient Grid & Radial Glow */}
-      <div className="fixed inset-0 pointer-events-none -z-10">
-        <div className="absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px] opacity-40" />
-        <div className="absolute top-0 right-0 w-96 h-96 rounded-full bg-blue-600/12 blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
-      </div>
-
+    <div className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
       {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
       {toast && (
         <div
@@ -3244,7 +3238,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           })()}
 
           {/* Navigation Tab */}
-          <div className="flex p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs overflow-x-auto no-scrollbar gap-1 touch-pan-x scroll-smooth">
+          <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
             <button
               onClick={() => setActiveTab('events')}
               className={`flex-1 min-w-[130px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
@@ -4484,6 +4478,48 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         {/* Footer Hak Cipta SIMAK GenBI & PD-Dev */}
         <Footer className="w-full border-t border-slate-200/80 bg-white/70 backdrop-blur-md text-slate-700" />
       </div>
+
+      <MobileBottomNav
+        activeId={activeTab}
+        ariaLabel="Navigasi BPH"
+        items={[
+          {
+            id: 'events',
+            label: 'Kegiatan',
+            icon: Calendar,
+            badge: activeEventsCount,
+            onSelect: () => setActiveTab('events'),
+          },
+          {
+            id: 'verification',
+            label: 'Verifikasi',
+            icon: UserCheck,
+            badge: pendingIzin.length,
+            onSelect: () => setActiveTab('verification'),
+          },
+          {
+            id: 'leaderboard',
+            label: 'Peringkat',
+            icon: Award,
+            onSelect: () => setActiveTab('leaderboard'),
+          },
+          {
+            id: 'whitelist',
+            label: 'Anggota',
+            icon: Users,
+            onSelect: () => {
+              setActiveTab('whitelist');
+              loadWhitelistMembers();
+            },
+          },
+          {
+            id: 'mubes-awards',
+            label: 'Lainnya',
+            icon: QrCode,
+            onSelect: () => setActiveTab('mubes-awards'),
+          },
+        ]}
+      />
 
       {/* Modal Buat Acara Baru */}
       {showCreateModal && (

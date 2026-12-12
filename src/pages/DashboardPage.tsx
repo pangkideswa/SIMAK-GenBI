@@ -19,7 +19,6 @@ import {
   CheckCircle,
   Hourglass,
   CalendarX,
-  ChevronRight,
   Wifi,
   Info,
   ShieldCheck,
@@ -55,6 +54,7 @@ import { normalizeStudentId, syncMemberUpdate } from '../lib/memberSync';
 import { formatDateTimeWIB } from '../lib/dateUtils';
 import { changeUserPin } from '../lib/authSecurity';
 import { Footer } from '../components/Footer';
+import { MobileBottomNav } from '../components/MobileBottomNav';
 import {
   isPushNotificationEnabled,
   requestNotificationPermission,
@@ -250,12 +250,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onSwitchToAdminView,
 }) => {
   const rawCurrentNpm = user.npm || user.nim || '-';
-  const currentNpm =
-    user.id === 'a1111111-1111-1111-1111-111111111111'
-      ? '2405101088'
-      : user.id === 'c3333333-3333-3333-3333-333333333333' || rawCurrentNpm === '2214100048'
-      ? '2414101058'
-      : rawCurrentNpm;
+  const currentNpm = rawCurrentNpm;
 
   // Profil asli tersinkronisasi murni dari database
   const [profile, setProfile] = useState<{
@@ -276,9 +271,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     id: user.id,
     npm: currentNpm,
     nim: currentNpm,
-    fullName: user.id === 'a1111111-1111-1111-1111-111111111111' || currentNpm === '2405101088' ? 'Muhamad Agung Aprizal' : currentNpm === '2414101078' ? 'Pangki Deswa Rayhandi' : user.fullName,
-    division: user.id === 'a1111111-1111-1111-1111-111111111111' ? 'BPH' : user.division,
-    role: user.id === 'a1111111-1111-1111-1111-111111111111' ? 'admin' : user.role,
+    fullName: user.fullName,
+    division: user.division,
+    role: user.role,
     jabatan: (() => {
       const cleanId = normalizeStudentId(currentNpm);
       const seedMatch = DEFAULT_ROSTER_60.find((m) => m.npm === cleanId);
@@ -926,17 +921,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const finalBio = p?.bio || localExtra?.bio || null;
       let finalFullName = ov?.full_name || p?.full_name || localExtra?.full_name || user.fullName;
       let finalAvatar = effectiveAvatar;
-      if (cleanId === '2405101088' || user.id === 'a1111111-1111-1111-1111-111111111111') {
-        finalFullName = 'Muhamad Agung Aprizal';
-      } else if (cleanId === '2414101078') {
-        finalFullName = 'Pangki Deswa Rayhandi';
-      } else if (
-        cleanId === '2414101058' ||
-        user.id === 'c3333333-3333-3333-3333-333333333333'
-      ) {
-        finalFullName = 'Muhamad Fahmi';
-      }
-
       const seedMatch = DEFAULT_ROSTER_60.find((m) => m.npm === cleanId);
       const finalDivision = ov?.division || p?.division || seedMatch?.division || user.division;
       const finalRole = ov?.role || p?.role || seedMatch?.role || user.role;
@@ -946,28 +930,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         seedMatch?.jabatan ||
         resolveUserJabatan({ role: finalRole, division: finalDivision });
 
-      const isKetuaAuth = user.id === 'a1111111-1111-1111-1111-111111111111';
-      const isFahmiAuth = user.id === 'c3333333-3333-3333-3333-333333333333' || studentId === '2214100048';
-      const effectiveStudentId = isKetuaAuth ? '2405101088' : isFahmiAuth ? '2414101058' : studentId;
+      const effectiveStudentId = studentId;
       const effectiveSeed = DEFAULT_ROSTER_60.find((m) => m.npm === effectiveStudentId);
-      const fahmiOverride = overrides['2414101058'];
       setProfile({
         id: p?.id || user.id,
         npm: effectiveStudentId,
         nim: effectiveStudentId,
-        fullName: isKetuaAuth ? 'Muhamad Agung Aprizal' : isFahmiAuth ? 'Muhamad Fahmi' : finalFullName,
-        division: isKetuaAuth ? 'BPH' : isFahmiAuth ? (fahmiOverride?.division || effectiveSeed?.division || 'Belum Ada Divisi') : finalDivision,
-        role: isKetuaAuth ? 'admin' : isFahmiAuth ? (fahmiOverride?.role || effectiveSeed?.role || 'member') : finalRole,
-        jabatan: isKetuaAuth ? 'Ketua Umum' : isFahmiAuth ? (fahmiOverride?.jabatan || effectiveSeed?.jabatan || 'Anggota') : finalJabatan,
+        fullName: finalFullName,
+        division: finalDivision,
+        role: finalRole,
+        jabatan: finalJabatan,
         phone: finalPhone,
-        studyProgram: isKetuaAuth
-          ? (effectiveSeed?.study_program || 'Manajemen')
-          : isFahmiAuth
-          ? (fahmiOverride?.study_program || effectiveSeed?.study_program || 'Informatika')
-          : (finalProdi || effectiveSeed?.study_program || null),
+        studyProgram: finalProdi || effectiveSeed?.study_program || null,
         semester: effectiveSeed?.semester ?? null,
         penerimaan: effectiveSeed?.penerimaan ?? null,
-        bio: isFahmiAuth && finalBio?.includes('Publikasi dan Sosialisasi') ? 'Penerima Beasiswa Bank Indonesia Komisariat UNMA' : finalBio,
+        bio: finalBio,
         avatarUrl: finalAvatar,
       });
       setEditFullName(finalFullName);
@@ -3034,15 +3011,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center relative overflow-x-hidden">
-      {/* Background Micro Grid Pattern & Radial Mesh */}
-      <div className="fixed inset-0 pointer-events-none -z-10">
-        <div className="absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px] opacity-40" />
-        <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-blue-600/12 blur-3xl" />
-        <div className="absolute top-1/3 -right-32 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
-        <div className="absolute bottom-10 left-1/4 w-96 h-96 rounded-full bg-cyan-400/10 blur-3xl" />
-      </div>
-
+    <div className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
       {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
       {toast && (
         <div
@@ -3487,14 +3456,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
 
               {/* Quick Actions (Presensi QR, Tugas Delegasi BI Wilayah 9 & 10, Ajukan Izin) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 <button
                   onClick={() => {
                     isProcessingScanRef.current = false;
                     setShowScanModal(true);
                     setScannerMessage(null);
                   }}
-                  className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/90 backdrop-blur-xl border border-white ring-1 ring-slate-900/5 shadow-md shadow-slate-200/50 hover:border-blue-500 hover:shadow-lg hover:shadow-blue-500/10 text-slate-800 transition-all duration-200 group cursor-pointer active:scale-[0.98]"
+                  className="hidden items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-slate-800 shadow-sm transition-colors active:scale-[0.98] sm:flex"
                 >
                   <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition shadow-xs shrink-0">
                     <ScanLine className="w-5 h-5" />
@@ -3651,7 +3620,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                 )}
 
-                <div className="flex p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs overflow-x-auto no-scrollbar gap-1 touch-pan-x scroll-smooth">
+                <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
                   <button
                     onClick={() => setActiveTab('events')}
                     className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
@@ -3761,20 +3730,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           return (
                             <div
                               key={agenda.id}
-                              className={`p-4 sm:p-5 rounded-2xl bg-white/90 backdrop-blur-md border ring-1 transition-all space-y-3 ${
+                              className={`space-y-3 rounded-2xl border bg-white p-4 shadow-sm transition-colors ${
                                 isAlreadyAttended
-                                  ? 'border-emerald-300 ring-emerald-500/10 shadow-xs bg-emerald-50/30'
+                                  ? 'border-emerald-300 bg-emerald-50/30'
                                   : isAlreadyIzin
-                                  ? 'border-blue-300 ring-blue-500/10 shadow-xs bg-blue-50/20'
-                                  : 'border-white ring-slate-900/5 shadow-md shadow-slate-200/40 hover:border-slate-300'
+                                  ? 'border-blue-300 bg-blue-50/20'
+                                  : 'border-slate-200 hover:border-slate-300'
                               }`}
                             >
-                              <div className="flex justify-between items-start gap-2">
-                                <div className="flex items-center gap-1.5">
-                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${badgeColor}`}>
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${badgeColor}`}>
                                     {agenda.category}
                                   </span>
-                                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black">
+                                  <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                                     +{agenda.points} Poin
                                   </span>
                                 </div>
@@ -3812,13 +3781,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                     }}
                                     className="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition"
                                   >
-                                    <span>Masukkan Token</span>
-                                    <ChevronRight className="w-3.5 h-3.5" />
+                                     <span>Masukkan token</span>
                                   </button>
                                 )}
                               </div>
 
-                              <h4 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                              <h4 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 sm:text-base">
                                 {agenda.title}
                               </h4>
 
@@ -3836,7 +3804,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleShareWhatsApp(agenda)}
-                                  className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl bg-emerald-50 text-emerald-700 font-bold flex items-center gap-1 cursor-pointer"
+                                  className="flex min-h-10 items-center gap-1 rounded-xl px-2.5 py-1 font-semibold text-emerald-700 transition-colors hover:bg-emerald-50"
                                 >
                                   <Share2 className="w-3.5 h-3.5" />
                                   Bagikan agenda
@@ -4453,6 +4421,50 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* Footer Hak Cipta SIMAK GenBI & PD-Dev */}
         <Footer className="w-full border-t border-slate-200/80 bg-white/70 backdrop-blur-md text-slate-700" />
       </div>
+
+      <MobileBottomNav
+        activeId={activeTab}
+        items={[
+          {
+            id: 'events',
+            label: 'Agenda',
+            icon: CalendarDays,
+            badge: events.filter((event) => event.is_active).length,
+            onSelect: () => setActiveTab('events'),
+          },
+          {
+            id: 'history',
+            label: 'Riwayat',
+            icon: Clock,
+            onSelect: () => setActiveTab('history'),
+          },
+          {
+            id: 'attendance',
+            label: 'Presensi',
+            icon: ScanLine,
+            onSelect: () => {
+              isProcessingScanRef.current = false;
+              setShowScanModal(true);
+              setScannerMessage(null);
+            },
+          },
+          {
+            id: 'leaderboard',
+            label: 'Peringkat',
+            icon: Trophy,
+            onSelect: () => {
+              setActiveTab('leaderboard');
+              fetchLeaderboard();
+            },
+          },
+          {
+            id: 'tiers',
+            label: 'Lainnya',
+            icon: Settings,
+            onSelect: () => setActiveTab('tiers'),
+          },
+        ]}
+      />
 
       {/* Modal ID QR Anggota (High-Res Digital Stamp) */}
       {showQrModal && (

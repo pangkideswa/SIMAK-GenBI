@@ -73,6 +73,7 @@ import { purgeSuperAdminFromCache, sanitizeMemberIdentity } from '../lib/attenda
 import { AdminDashboardPage } from './AdminDashboardPage';
 import DashboardPage from './DashboardPage';
 import { Footer } from '../components/Footer';
+import { MobileBottomNav } from '../components/MobileBottomNav';
 import { MubesAwardsManager } from '../components/MubesAwardsManager';
 
 interface SuperAdminPageProps {
@@ -974,15 +975,15 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     );
   };
 
-  // User session untuk BPH Panel Operasional (menggunakan akun resmi Ketua Umum BPH Muhamad Agung Aprizal)
+  // Identitas simulasi panel BPH; jangan gunakan UUID/email akun Auth nyata.
   const superAdminBphUser = {
-    id: 'a1111111-1111-1111-1111-111111111111',
+    id: 'simulasi-bph-ketua-umum',
     npm: '2405101088',
     nim: '2405101088',
     fullName: 'Muhamad Agung Aprizal',
     division: 'BPH' as Division,
     role: 'admin' as Role,
-    email: 'admin@genbi-unma.ac.id',
+    email: '',
   };
 
   // User session untuk Simulator Multi-Role
@@ -996,13 +997,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-blue-600 selection:text-white relative">
-      {/* Background Ambient Glow (Navy Blue & Gold) */}
-      <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
-        <div className="absolute top-0 right-1/4 w-[500px] h-[500px] rounded-full bg-blue-600/10 blur-[120px]" />
-        <div className="absolute bottom-1/3 left-10 w-[400px] h-[400px] rounded-full bg-amber-500/5 blur-[120px]" />
-      </div>
-
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-950 pb-20 text-slate-100 flex flex-col antialiased selection:bg-blue-600 selection:text-white relative md:pb-0">
       {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
       {toast && (
         <div
@@ -1072,7 +1067,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
       </header>
 
       {/* NAVIGASI TAB UTAMA SUPER ADMIN */}
-      <div className="bg-slate-900/80 border-b border-slate-800 px-4 sm:px-6 lg:px-8 sticky top-[65px] z-30 backdrop-blur-md">
+      <div className="hidden bg-slate-900/80 border-b border-slate-800 px-4 sm:px-6 lg:px-8 sticky top-[65px] z-30 backdrop-blur-md md:block">
         <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto py-2.5 no-scrollbar">
           <button
             onClick={() => setActiveTab('users')}
@@ -2032,6 +2027,44 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
       {/* Footer Hak Cipta SIMAK GenBI & PD-Dev */}
       <Footer className="border-t-blue-900/40 bg-slate-900/90 text-slate-300" />
+
+      <MobileBottomNav
+        activeId={['simulator', 'system', 'audit', 'mubes-awards'].includes(activeTab) ? 'more' : activeTab}
+        ariaLabel="Navigasi superadmin"
+        items={[
+          {
+            id: 'users',
+            label: 'Pengguna',
+            icon: User,
+            onSelect: () => setActiveTab('users'),
+          },
+          {
+            id: 'periods',
+            label: 'Periode',
+            icon: Database,
+            onSelect: () => setActiveTab('periods'),
+          },
+          {
+            id: 'bph-panel',
+            label: 'Operasional',
+            icon: Shield,
+            onSelect: () => setActiveTab('bph-panel'),
+          },
+          {
+            id: 'audit',
+            label: 'Aktivitas',
+            icon: Search,
+            badge: auditLogs.length,
+            onSelect: () => setActiveTab('audit'),
+          },
+          {
+            id: 'more',
+            label: 'Lainnya',
+            icon: Settings,
+            onSelect: () => setActiveTab('system'),
+          },
+        ]}
+      />
 
       {/* MODAL CRUD PERIODE KEPENGURUSAN */}
       {showPeriodModal && (

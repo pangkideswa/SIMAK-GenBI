@@ -295,14 +295,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           } catch {}
         }
 
-        if (resolvedEmail && identifier.trim() === '2414101078' && resolvedEmail.toLowerCase() === 'admin@genbi-unma.ac.id') {
-          resolvedEmail = null;
-        }
-
         if (!resolvedEmail && existingProfileRecord?.email) {
-          if (!(emailToLogin === '2414101078' && String(existingProfileRecord.email).toLowerCase() === 'admin@genbi-unma.ac.id')) {
-            resolvedEmail = existingProfileRecord.email;
-          }
+          resolvedEmail = existingProfileRecord.email;
         }
 
         if (resolvedEmail) {
@@ -316,7 +310,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             email: emailToLogin,
             password: pin,
           })
-        : { data: { user: null }, error: { message: 'Database error querying schema' } as any };
+        : { data: { user: null }, error: { message: 'NPM aktif belum memiliki email login yang valid.' } as any };
 
       if (authError) {
         if (authError.message.toLowerCase().includes('email not confirmed')) {

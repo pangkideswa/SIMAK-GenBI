@@ -472,7 +472,7 @@ ON CONFLICT (id) DO UPDATE SET
 -- 13. SEED WHITELIST SK ANGGOTA RESMI (Mendukung NPM & NIM)
 INSERT INTO public.authorized_members (npm, nim, full_name, division, role, is_claimed)
 VALUES
-  ('2414101078', '2414101078', 'Ahmad Fauzi', 'BPH', 'admin', false),
+  ('2414101078', '2414101078', 'Pangki Deswa Rayhandi', 'Pendidikan', 'member', true),
   ('2214100010', '2214100010', 'Deden Kurniawan', 'Publikasi dan Sosialisasi', 'kadiv', false),
   ('2214100025', '2214100025', 'Siti Rahmawati', 'Pendidikan', 'kadiv', false),
   ('2214100033', '2214100033', 'Fajar Pratama', 'Lingkungan Hidup', 'kadiv', false),
@@ -484,50 +484,11 @@ ON CONFLICT (npm) DO UPDATE SET
   division = EXCLUDED.division,
   role = EXCLUDED.role;
 
--- 14. SEED AKUN RESMI AUTH & PROFIL (BPH, Kadiv, Anggota - Password default: genbi123)
-DELETE FROM auth.users 
-WHERE email IN ('admin@genbi-unma.ac.id', 'deden@genbi-unma.ac.id', 'fahmi@genbi-unma.ac.id') 
-   OR id IN ('a1111111-1111-1111-1111-111111111111', 'b2222222-2222-2222-2222-222222222222', 'c3333333-3333-3333-3333-333333333333')
-   OR id IN (
-     SELECT id FROM public.profiles 
-     WHERE npm IN ('2414101078', '2214100010', '2214100048') 
-        OR nim IN ('2414101078', '2214100010', '2214100048')
-   );
+-- 14. AKUN AUTH RESMI
+-- Akun harus dibuat melalui Supabase Auth (signUp/Admin API), bukan INSERT/DELETE
+-- langsung ke auth.users. UUID, email, dan role kemudian disinkronkan oleh
+-- trigger handle_new_user ke public.profiles. Ini mencegah auth.identities yang
+-- hilang, token NULL, akun tertukar, dan penghapusan data relasional.
 
-DELETE FROM public.profiles 
-WHERE id IN ('a1111111-1111-1111-1111-111111111111', 'b2222222-2222-2222-2222-222222222222', 'c3333333-3333-3333-3333-333333333333')
-   OR email IN ('admin@genbi-unma.ac.id', 'deden@genbi-unma.ac.id', 'fahmi@genbi-unma.ac.id')
-   OR npm IN ('2414101078', '2214100010', '2214100048')
-   OR nim IN ('2414101078', '2214100010', '2214100048');
-
-INSERT INTO auth.users (id, instance_id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud)
-VALUES
-  ('a1111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'admin@genbi-unma.ac.id', crypt('genbi123', gen_salt('bf')), NOW(), '{"provider":"email","providers":["email"]}', '{"npm":"2414101078","nim":"2414101078","full_name":"Ahmad Fauzi","division":"BPH","role":"admin"}', NOW(), NOW(), 'authenticated', 'authenticated'),
-  ('b2222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'deden@genbi-unma.ac.id', crypt('genbi123', gen_salt('bf')), NOW(), '{"provider":"email","providers":["email"]}', '{"npm":"2214100010","nim":"2214100010","full_name":"Deden Kurniawan","division":"Publikasi dan Sosialisasi","role":"kadiv"}', NOW(), NOW(), 'authenticated', 'authenticated'),
-  ('c3333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'fahmi@genbi-unma.ac.id', crypt('genbi123', gen_salt('bf')), NOW(), '{"provider":"email","providers":["email"]}', '{"npm":"2214100048","nim":"2214100048","full_name":"Muhamad Fahmi","division":"Publikasi dan Sosialisasi","role":"member"}', NOW(), NOW(), 'authenticated', 'authenticated');
-
-INSERT INTO public.profiles (id, npm, nim, email, full_name, division, role, study_program, is_activated)
-VALUES
-  ('a1111111-1111-1111-1111-111111111111', '2414101078', '2414101078', 'admin@genbi-unma.ac.id', 'Ahmad Fauzi', 'BPH', 'admin', 'Informatika', TRUE),
-  ('b2222222-2222-2222-2222-222222222222', '2214100010', '2214100010', 'deden@genbi-unma.ac.id', 'Deden Kurniawan', 'Publikasi dan Sosialisasi', 'kadiv', 'Sistem Informasi', TRUE),
-  ('c3333333-3333-3333-3333-333333333333', '2214100048', '2214100048', 'fahmi@genbi-unma.ac.id', 'Muhamad Fahmi', 'Publikasi dan Sosialisasi', 'member', 'Manajemen', TRUE)
-ON CONFLICT (id) DO UPDATE SET
-  npm = EXCLUDED.npm,
-  nim = EXCLUDED.nim,
-  email = EXCLUDED.email,
-  full_name = EXCLUDED.full_name,
-  division = EXCLUDED.division,
-  role = EXCLUDED.role;
-
--- Tandai status whitelist SK
-UPDATE public.authorized_members SET is_claimed = TRUE WHERE npm IN ('2414101078', '2214100010', '2214100048');
-
--- D. Seed Kehadiran Awal untuk Leaderboard Real-Time
-INSERT INTO public.attendances (event_id, user_id, status, verified, scanned_at)
-VALUES
-  ('e1111111-1111-1111-1111-111111111111', 'a1111111-1111-1111-1111-111111111111', 'hadir', TRUE, NOW() - INTERVAL '3 days'),
-  ('e2222222-2222-2222-2222-222222222222', 'a1111111-1111-1111-1111-111111111111', 'hadir', TRUE, NOW() - INTERVAL '10 days'),
-  ('e1111111-1111-1111-1111-111111111111', 'b2222222-2222-2222-2222-222222222222', 'hadir', TRUE, NOW() - INTERVAL '3 days'),
-  ('e2222222-2222-2222-2222-222222222222', 'b2222222-2222-2222-2222-222222222222', 'hadir', TRUE, NOW() - INTERVAL '10 days'),
-  ('e1111111-1111-1111-1111-111111111111', 'c3333333-3333-3333-3333-333333333333', 'hadir', TRUE, NOW() - INTERVAL '3 days')
-ON CONFLICT (event_id, user_id) DO NOTHING;
+-- Kehadiran tidak di-seed menggunakan UUID akun. Data presensi hanya dibuat
+-- untuk profil Auth nyata melalui alur presensi aplikasi.

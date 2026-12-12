@@ -26,7 +26,8 @@ try {
         localStorage.removeItem(k);
       }
     });
-    // Bersihkan session lama jika masih mengandung Ahmad Fauzi, NPM dummy 2214100048, atau Ketua UUID a1111111 dengan NPM 2414101078
+    // Buang sesi lokal lama yang identitas/role-nya pernah dipaksa oleh seed.
+    // Sesi akan dibangun ulang dari public.profiles oleh App.
     try {
       const rawSess = localStorage.getItem('simak_user_session');
       if (rawSess) {
@@ -34,21 +35,14 @@ try {
         if (
           String(sess?.fullName || '').toLowerCase().includes('ahmad fauzi') ||
           sess?.npm === '2214100048' ||
-          sess?.id === 'a1111111-1111-1111-1111-111111111111' ||
           (sess?.npm === '2414101078' && (sess?.division === 'BPH' || sess?.role === 'admin'))
         ) {
           if (sess?.role === 'superadmin') {
             sess.fullName = 'Super Admin';
-          } else if (sess?.id === 'a1111111-1111-1111-1111-111111111111') {
-            sess.npm = '2405101088';
-            sess.nim = '2405101088';
-            sess.fullName = 'Muhamad Agung Aprizal';
-            sess.division = 'BPH';
-            sess.role = 'admin';
           } else if (sess?.npm === '2214100048') {
             sess.npm = '2414101058';
             sess.nim = '2414101058';
-            sess.division = 'Belum Ada Divisi';
+            sess.division = 'Pendidikan';
           } else if (sess?.npm === '2414101078') {
             sess.fullName = 'Pangki Deswa Rayhandi';
             sess.division = 'Belum Ada Divisi';
