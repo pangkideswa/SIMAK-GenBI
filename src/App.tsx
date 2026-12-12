@@ -1,13 +1,17 @@
-import { useState, useEffect } from 'react';
-import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import AdminDashboardPage from './pages/AdminDashboardPage';
-import { SuperAdminPage } from './pages/SuperAdminPage';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { DocumentVerificationView } from './components/DocumentVerificationView';
 import { SatelliteLoader } from './components/SatelliteLoader';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { supabase } from './lib/supabase';
 import { purgeSuperAdminFromCache, sanitizeMemberIdentity } from './lib/attendanceSync';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
+const SuperAdminPage = lazy(() =>
+  import('./pages/SuperAdminPage').then((module) => ({ default: module.SuperAdminPage }))
+);
 
 interface UserSession {
   id: string;
@@ -209,7 +213,15 @@ export function App() {
   }
 
   return (
-    <>
+    <Suspense
+      fallback={
+        <SatelliteLoader
+          fullScreen
+          message="Memuat halaman"
+          subMessage="Menyiapkan data SIMAK GenBI"
+        />
+      }
+    >
       {user.role === 'superadmin' ? (
         <SuperAdminPage onLogout={handleLogout} />
       ) : user.role === 'admin' ? (
@@ -230,7 +242,8 @@ export function App() {
         <DashboardPage user={user} onLogout={handleLogout} />
       )}
       <PwaInstallBanner />
-    </>
+      <PwaUpdatePrompt />
+    </Suspense>
   );
 }
 

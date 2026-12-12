@@ -4373,13 +4373,58 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 {/* TAB 5: PANDUAN TIER & SISTEM POIN */}
                 {activeTab === 'tiers' && (
-                  <div className="p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-white ring-1 ring-slate-900/5 shadow-xs space-y-4">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3 md:hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('mubes-awards');
+                          fetchMubesAwardsCloud();
+                        }}
+                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
+                      >
+                        <Award className="h-5 w-5 text-amber-600" aria-hidden="true" />
+                        Reward Mubes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowProfileModal(true)}
+                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
+                      >
+                        <User className="h-5 w-5 text-blue-600" aria-hidden="true" />
+                        Profil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowIzinModal(true);
+                          setIzinSuccess(false);
+                        }}
+                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
+                      >
+                        <FileText className="h-5 w-5 text-indigo-600" aria-hidden="true" />
+                        Ajukan izin
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowDelegasiModal(true);
+                          setDelegasiSuccess(false);
+                        }}
+                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
+                      >
+                        <Briefcase className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+                        Delegasi
+                      </button>
+                    </div>
+
+                    <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div>
-                      <h4 className="text-sm font-extrabold text-slate-900">
-                        Pedoman Status Keaktifan Anggota
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        Pedoman keaktifan
                       </h4>
                       <p className="text-xs text-slate-500">
-                        Penilaian keaktifan GenBI Komisariat Universitas Majalengka berdasarkan kehadiran kegiatan, tugas delegasi, dan evaluasi BPH:
+                        Status dihitung dari kehadiran, delegasi, dan evaluasi BPH.
                       </p>
                     </div>
 
@@ -4410,6 +4455,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           Kehadiran dan keaktifan berada di bawah standar minimum (&lt; 50%). Akan ditindaklanjuti melalui pembinaan khusus bersama BPH.
                         </p>
                       </div>
+                    </div>
                     </div>
                   </div>
                 )}

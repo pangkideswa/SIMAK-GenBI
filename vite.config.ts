@@ -219,12 +219,6 @@ function mubesAwardsSyncPlugin() {
                 if (typeof payload.total_points === 'number') {
                   payload.total_points = Math.max(0, payload.total_points);
                 }
-                const rawName = String(payload.full_name || payload.fullName || '').toLowerCase();
-                if (rawName.includes('pangki') || targetNpm === '2414101078') {
-                  payload.full_name = 'Ahmad Fauzi';
-                  payload.fullName = 'Ahmad Fauzi';
-                  payload.avatar_url = null;
-                }
                 const idx = list.findIndex(
                   (m: any) =>
                     String(m.npm || m.nim || '').trim().toLowerCase() === targetNpm ||
@@ -262,7 +256,7 @@ export default defineConfig({
     tailwindcss(),
     basicSsl(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: 'auto',
       includeAssets: ['logo-genbi.png', 'logo-BI.png', 'pwa-192.png', 'pwa-maskable-192.png', 'pwa-512.png', 'pwa-maskable-512.png'],
       manifest: {
