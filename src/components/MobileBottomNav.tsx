@@ -19,13 +19,21 @@ export function MobileBottomNav({
   activeId,
   ariaLabel = 'Navigasi utama',
 }: MobileBottomNavProps) {
+  const visibleItems = items.slice(0, 5);
+  const gridClass =
+    visibleItems.length === 3
+      ? 'grid-cols-3'
+      : visibleItems.length === 4
+      ? 'grid-cols-4'
+      : 'grid-cols-5';
+
   return (
     <nav
       aria-label={ariaLabel}
       className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur-lg md:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
-        {items.slice(0, 5).map((item) => {
+      <div className={`mx-auto grid max-w-lg gap-1 ${gridClass}`}>
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = item.id === activeId;
           return (

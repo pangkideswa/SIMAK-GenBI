@@ -121,6 +121,7 @@ interface PendingAttendance {
   member_name: string;
   member_npm: string;
   member_nim?: string;
+  member_division?: string;
   event_title: string;
   user_lat?: number | null;
   user_lng?: number | null;
@@ -313,7 +314,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onLogout,
   onSwitchToMemberView,
 }) => {
-  const [activeTab, setActiveTab] = useState<'events' | 'verification' | 'leaderboard' | 'whitelist' | 'mubes-awards'>('events');
+  const isKadiv = user.role === 'kadiv';
+  const [activeTab, setActiveTab] = useState<'events' | 'verification' | 'leaderboard' | 'whitelist' | 'mubes-awards'>(
+    isKadiv ? 'verification' : 'events'
+  );
 
   // Floating Toast Notification State
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' | 'warning' } | null>(null);
@@ -888,7 +892,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
         const { data: profilesData } = await supabase
           .from('profiles')
-          .select('id, full_name, npm, nim')
+          .select('id, full_name, npm, nim, division')
           .in('id', userIds);
 
         const { data: eventsTitleData } = await supabase
@@ -929,6 +933,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             member_name: prof?.full_name || 'Anggota GenBI',
             member_npm: identifier,
             member_nim: identifier,
+            member_division: prof?.division,
             event_title: isDelegasi ? (delegasiMeta?.title || 'Tugas Delegasi Bank Indonesia') : (ev?.title || 'Agenda Kegiatan'),
             user_lat: a.user_lat || delegasiMeta?.lat,
             user_lng: a.user_lng || delegasiMeta?.lng,
@@ -1044,7 +1049,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         }
       } catch {}
 
-      const finalPending = filterDeletedAttendances(enrichedPending);
+      const finalPending = filterDeletedAttendances(enrichedPending).filter(
+        (item: PendingAttendance) => !isKadiv || item.member_division === user.division
+      );
       if (finalPending.length > 0) {
         setPendingIzin(finalPending);
       } else if (user.id.startsWith('demo-')) {
@@ -1296,7 +1303,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         };
       });
 
-      setWhitelistMembers(merged.map((m: any) => sanitizeMemberIdentity(m)));
+      setWhitelistMembers(
+        merged
+          .map((m: any) => sanitizeMemberIdentity(m))
+          .filter((m: any) => !isKadiv || m.division === user.division)
+      );
     } catch {
       let overrides: Record<string, any> = {};
       try {
@@ -1313,7 +1324,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             nim: studentId,
             ...(overrides[studentId] || {}),
           });
-        })
+        }).filter((m: any) => !isKadiv || m.division === user.division)
       );
     } finally {
       setIsLoadingWhitelist(false);
@@ -2972,6 +2983,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const filteredEvaluations = evaluations
     .filter((ev) => !isSuperAdminAccount(ev))
     .map((ev) => sanitizeMemberIdentity(ev))
+    .filter((ev) => !isKadiv || ev.division === user.division)
     .filter((ev) => {
       const studentId = ev.npm || ev.nim || '';
       const matchesSearch =
@@ -3239,7 +3251,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           {/* Navigation Tab */}
           <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
-            <button
+            {!isKadiv && <button
               onClick={() => setActiveTab('events')}
               className={`flex-1 min-w-[130px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'events'
@@ -3248,7 +3260,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               }`}
             >
               <span>Agenda & Sesi ({events.length})</span>
-            </button>
+            </button>}
 
             <button
               onClick={() => setActiveTab('verification')}
@@ -3291,7 +3303,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <span>Whitelist SK Anggota ({whitelistMembers.length})</span>
             </button>
 
-            <button
+            {!isKadiv && <button
               onClick={() => setActiveTab('mubes-awards')}
               className={`flex-1 min-w-[150px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'mubes-awards'
@@ -3300,7 +3312,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               }`}
             >
               <span>Reward Mubes</span>
-            </button>
+            </button>}
           </div>
 
           {/* TAB 1: AGENDA & KONTROL SESI PRESENSI */}
@@ -4287,14 +4299,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                    Daftar SK Resmi Penerima Beasiswa GenBI UNMA
+                  <h2 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">
+                    {isKadiv ? `Anggota divisi ${user.division}` : 'Daftar SK penerima beasiswa'}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Hanya anggota yang terdaftar di whitelist ini yang dapat mengaktifkan akun di SIMAK GENBI.
+                    {isKadiv
+                      ? 'Data dibatasi sesuai divisi pada profil Kadiv.'
+                      : 'Anggota dalam daftar ini dapat mengaktifkan akun SIMAK.'}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                {!isKadiv && <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
                   <button
                     onClick={() => setShowImportCsvModal(true)}
                     className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition cursor-pointer"
@@ -4322,7 +4336,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <span>Hapus Semua</span>
                     </button>
                   )}
-                </div>
+                </div>}
               </div>
 
               {/* Tabel Whitelist Anggota SK */}
@@ -4344,7 +4358,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider">Divisi</th>
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider text-center">Jabatan / Role</th>
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider text-center">Status Aktivasi</th>
-                        <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider text-center">Aksi</th>
+                        {!isKadiv && <th className="py-3.5 px-4 font-semibold text-[11px] uppercase tracking-wider text-center">Aksi</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -4370,7 +4384,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               )}
                             </td>
                             <td className="py-3.5 px-4 font-medium text-slate-600">{w.division}</td>
-                            <td className="py-3.5 px-4 text-center">
+                            {!isKadiv && <td className="py-3.5 px-4 text-center">
                               {(() => {
                                 const jab = resolveUserJabatan(w);
                                 if (jab === 'Ketua Umum') {
@@ -4423,7 +4437,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </span>
                                 );
                               })()}
-                            </td>
+                            </td>}
                             <td className="py-3.5 px-4 text-center">
                               {w.is_claimed ? (
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold">
@@ -4482,7 +4496,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       <MobileBottomNav
         activeId={activeTab}
         ariaLabel="Navigasi BPH"
-        items={[
+        items={isKadiv ? [
+          {
+            id: 'verification',
+            label: 'Verifikasi',
+            icon: UserCheck,
+            badge: pendingIzin.length,
+            onSelect: () => setActiveTab('verification'),
+          },
+          {
+            id: 'leaderboard',
+            label: 'Peringkat',
+            icon: Award,
+            onSelect: () => setActiveTab('leaderboard'),
+          },
+          {
+            id: 'whitelist',
+            label: 'Anggota',
+            icon: Users,
+            onSelect: () => {
+              setActiveTab('whitelist');
+              loadWhitelistMembers();
+            },
+          },
+        ] : [
           {
             id: 'events',
             label: 'Kegiatan',

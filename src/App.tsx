@@ -238,6 +238,8 @@ export function App() {
             onSwitchToMemberView={() => setAdminViewMode('member')}
           />
         )
+      ) : user.role === 'kadiv' ? (
+        <AdminDashboardPage user={user} onLogout={handleLogout} />
       ) : (
         <DashboardPage user={user} onLogout={handleLogout} />
       )}
