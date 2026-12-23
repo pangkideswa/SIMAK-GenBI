@@ -613,3 +613,117 @@ export function exportLpjExcelWorkbook({
   XLSX.writeFile(wb, fileName);
   return fileName;
 }
+
+export interface ExportUserRow {
+  npm: string;
+  fullName: string;
+  study_program?: string;
+  semester?: number | string;
+  gender?: string;
+  penerimaan?: number | string;
+  division?: string;
+  jabatan?: string;
+  role?: string;
+  email?: string;
+  isClaimed?: boolean;
+}
+
+/**
+ * Ekspor Daftar Pengguna & Hak Akses dari Panel Super Admin ke file Excel (.xlsx) terformat rapi
+ */
+export function exportUsersDirectoryToExcel(users: ExportUserRow[]): string {
+  const wb = XLSX.utils.book_new();
+  const dateLabel = new Date().toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const rows: any[][] = [
+    ['DAFTAR ANGGOTA & HAK AKSES SIMAK GENBI KOMISARIAT UNMA', '', '', '', '', '', '', '', '', '', ''],
+    [`Diekspor: ${dateLabel} • Total Data: ${users.length} Pengguna`, '', '', '', '', '', '', '', '', '', ''],
+    ['NO', 'NPM', 'NAMA LENGKAP', 'PRODI', 'SEM', 'L/P', 'PEN.', 'DIVISI', 'JABATAN', 'ROLE AKSES', 'STATUS AKUN'],
+  ];
+
+  users.forEach((u, idx) => {
+    const roleLabel =
+      u.role === 'admin' ? 'BPH (Admin)' : u.role === 'kadiv' ? 'Kepala Divisi' : 'Anggota';
+    rows.push([
+      idx + 1,
+      u.npm || '-',
+      u.fullName || '-',
+      u.study_program || '-',
+      u.semester ?? '-',
+      u.gender || '-',
+      u.penerimaan ?? '-',
+      u.division || 'Belum Ada Divisi',
+      u.jabatan || 'Anggota',
+      roleLabel,
+      u.isClaimed ? 'Aktif' : 'Menunggu Aktivasi',
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 10 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: 10 } },
+  ];
+  ws['!cols'] = [
+    { wch: 5 },
+    { wch: 15 },
+    { wch: 30 },
+    { wch: 24 },
+    { wch: 6 },
+    { wch: 6 },
+    { wch: 6 },
+    { wch: 26 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 18 },
+  ];
+  ws['!rows'] = [
+    { hpt: 24 },
+    { hpt: 18 },
+    { hpt: 24 },
+    ...users.map(() => ({ hpt: 20 })),
+  ];
+
+  setCellStyle(ws, 0, 0, STYLE_TITLE);
+  setCellStyle(ws, 1, 0, {
+    font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: '475569' } },
+    alignment: { horizontal: 'left', vertical: 'center' },
+  });
+  styleRange(ws, 2, 0, 2, 10, STYLE_HEADER_BLUE);
+
+  for (let i = 0; i < users.length; i++) {
+    const r = 3 + i;
+    const isActive = Boolean(users[i].isClaimed);
+    for (let c = 0; c < 11; c++) {
+      if (c === 2 || c === 3 || c === 7 || c === 8) {
+        setCellStyle(ws, r, c, {
+          font: { name: 'Calibri', sz: 10, color: { rgb: '111827' } },
+          alignment: { horizontal: 'left', vertical: 'center' },
+          border: THIN_BORDER,
+        });
+      } else if (c === 10) {
+        setCellStyle(ws, r, c, {
+          fill: { fgColor: { rgb: isActive ? 'DCFCE7' : 'FEF3C7' } },
+          font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: isActive ? '166534' : '92400E' } },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: THIN_BORDER,
+        });
+      } else {
+        setCellStyle(ws, r, c, {
+          font: { name: 'Calibri', sz: 10, color: { rgb: '111827' } },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: THIN_BORDER,
+        });
+      }
+    }
+  }
+
+  XLSX.utils.book_append_sheet(wb, ws, 'DATA PENGGUNA');
+  const fileName = `DATA_PENGGUNA_SIMAK_GENBI_${new Date().toISOString().split('T')[0]}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+  return fileName;
+}

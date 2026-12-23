@@ -766,6 +766,32 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   };
 
   // Unduh Full Cadangan Database & Local Persistence (.JSON)
+  const handleExportUsersExcel = async () => {
+    try {
+      const { exportUsersDirectoryToExcel } = await import('../lib/lpjExport');
+      const rows = filteredMembers.map((rawM) => {
+        const m = sanitizeMemberIdentity(rawM);
+        return {
+          npm: m.npm,
+          fullName: m.fullName,
+          study_program: m.study_program,
+          semester: m.semester,
+          gender: m.gender,
+          penerimaan: m.penerimaan,
+          division: m.division,
+          jabatan: resolveUserJabatan(m),
+          role: m.role,
+          email: m.email,
+          isClaimed: m.isClaimed,
+        };
+      });
+      const fileName = exportUsersDirectoryToExcel(rows);
+      showToast(`Data ${rows.length} pengguna berhasil diekspor ke ${fileName}.`, 'success');
+    } catch (err: any) {
+      showToast('Gagal mengekspor Excel: ' + (err?.message || 'Terjadi kesalahan'), 'error');
+    }
+  };
+
   const handleDownloadBackup = async () => {
     try {
       let authMembers: any[] = [];
@@ -1187,6 +1213,15 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
                   <span>Muat Ulang</span>
+                </button>
+                <button
+                  onClick={handleExportUsersExcel}
+                  disabled={filteredMembers.length === 0}
+                  className="px-3 py-2 bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-700/60 text-emerald-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                  title="Ekspor daftar pengguna (sesuai filter) ke file Excel (.xlsx)"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ekspor Excel</span>
                 </button>
                 <button
                   onClick={handleClearAndResync}
