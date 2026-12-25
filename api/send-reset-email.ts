@@ -43,6 +43,25 @@ function parseBody(req) {
   return {};
 }
 
+function getAdminKeyIssue(key) {
+  if (key.startsWith('sb_publishable_')) return 'publishable';
+  if (key.startsWith('sb_secret_')) return null;
+  if (key.startsWith('eyJ')) {
+    try {
+      const payloadPart = key.split('.')[1] || '';
+      const normalized = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+      const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+      if (payload?.role && payload.role !== 'service_role') return `jwt_${payload.role}`;
+      return null;
+    } catch {
+      return 'invalid_jwt';
+    }
+  }
+  if (key.startsWith('sb_')) return 'unknown_sb_key';
+  return null;
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => {
     if (char === '&') return '&amp;';
@@ -117,12 +136,31 @@ export default async function handler(req, res) {
   const resendApiKey = process.env.RESEND_API_KEY;
   const resendFrom = process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'SIMAK GENBI <noreply@simakgenbi.web.id>';
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
+  const serviceRoleKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    '';
 
   if (!resendApiKey || !supabaseUrl || !serviceRoleKey) {
     return res.status(500).json({
       code: 'config_error',
       error: 'Konfigurasi server email belum lengkap. Hubungi Super Admin.',
+    });
+  }
+
+  const keyIssue = getAdminKeyIssue(serviceRoleKey);
+  if (keyIssue) {
+    console.error('[send-reset-email] Invalid Supabase admin key type:', keyIssue);
+    return res.status(500).json({
+      code: 'config_error',
+      error:
+        keyIssue === 'publishable'
+          ? 'SUPABASE_SERVICE_ROLE_KEY berisi publishable key. Gunakan secret key (sb_secret_...) atau legacy service_role key.'
+          : keyIssue === 'jwt_anon'
+            ? 'SUPABASE_SERVICE_ROLE_KEY berisi anon key. Gunakan service_role key, bukan anon key.'
+            : 'SUPABASE_SERVICE_ROLE_KEY bukan key admin Supabase yang valid. Gunakan secret key (sb_secret_...) atau legacy service_role key.',
+      detail: `key_type:${keyIssue}`,
     });
   }
 
