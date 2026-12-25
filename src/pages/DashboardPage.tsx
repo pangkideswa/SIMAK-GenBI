@@ -76,6 +76,7 @@ import {
   isEventAttendedByUser,
 } from '../lib/attendanceSync';
 import { MubesAwardsMemberView } from '../components/MubesAwardsMemberView';
+import LanyardBadge, { type LanyardCaptureHandle } from '../components/LanyardBadge';
 import { getMubesAwardsState, initMubesAwardsRealtime, fetchMubesAwardsCloud } from '../lib/awardsSync';
 import { getLeaderboardPublishState, LeaderboardPublishState } from '../lib/leaderboardPublish';
 import {
@@ -472,11 +473,27 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Ref Kartu ID untuk Export PNG
   const memberCardRefs = useRef<Record<'front' | 'back', HTMLDivElement | null>>({ front: null, back: null });
+  const lanyardCaptureRef = useRef<LanyardCaptureHandle | null>(null);
+  const cardStageRef = useRef<HTMLDivElement | null>(null);
+  const [cardWidth, setCardWidth] = useState(330);
   const proofFileInputRef = useRef<HTMLInputElement | null>(null);
   const delegasiFileInputRef = useRef<HTMLInputElement | null>(null);
   const delegasiCameraInputRef = useRef<HTMLInputElement | null>(null);
   const [isDownloadingCard, setIsDownloadingCard] = useState(false);
   const [cardSide, setCardSide] = useState<'front' | 'back'>('front');
+
+  useEffect(() => {
+    const el = cardStageRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) setCardWidth(Math.min(330, Math.max(240, Math.round(w - 8))));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Modals state
   const [showQrModal, setShowQrModal] = useState(false);
@@ -2532,6 +2549,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     const { front, back } = memberCardRefs.current;
     if (!front || !back || isDownloadingCard) return;
     setIsDownloadingCard(true);
+    const restore = lanyardCaptureRef.current?.prepare();
     try {
       const options = { scale: 3, useCORS: true, backgroundColor: null, logging: false };
       const frontCanvas = await html2canvas(front, options);
@@ -2556,6 +2574,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     } catch {
       showToast('ID Card gagal diunduh. Coba lagi.', 'error');
     } finally {
+      restore?.();
       setIsDownloadingCard(false);
     }
   };
@@ -3114,6 +3133,210 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
+  const renderIdCardFace = (side: 'front' | 'back') => (
+    <div
+      className="relative w-full h-full rounded-[32px] overflow-hidden border border-white/20 text-white"
+      style={{
+        background: 'linear-gradient(155deg, #061127 0%, #0d2556 42%, #143575 75%, #081736 100%)',
+      }}
+    >
+      {/* Visual Glass Sheen & Holographic Mesh Lighting */}
+      <div className="absolute inset-0 bg-gradient-to-tr from-white/10 via-transparent to-white/5 pointer-events-none" />
+      <div className="absolute -top-24 -right-24 w-60 h-60 rounded-full bg-blue-500/25 blur-2xl pointer-events-none" />
+      <div className="absolute -bottom-24 -left-24 w-60 h-60 rounded-full bg-indigo-500/25 blur-2xl pointer-events-none" />
+
+      {/* Geometric Security Concentric Rings (Ciri Khas Cetak Pengaman Uang / Kartu Bank Indonesia) */}
+      <div className="absolute -right-16 top-28 w-64 h-64 rounded-full border border-white/5 pointer-events-none" />
+      <div className="absolute -right-28 top-16 w-88 h-88 rounded-full border border-white/5 pointer-events-none" />
+      <div className="absolute -left-20 bottom-16 w-56 h-56 rounded-full border border-white/5 pointer-events-none" />
+
+      {side === 'front' ? (
+        /* ================= TAMPAK DEPAN (SMART ID VERTIKAL RESMI SIMAK GENBI) ================= */
+        <div className="h-full flex flex-col justify-between relative px-5 pt-2 pb-4 text-white">
+          {/* Header: Logo Resmi & Brand SIMAK GENBI */}
+          <div className="relative z-10 flex items-center justify-between pb-2.5 border-b border-white/15">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-xl bg-white p-1.5 shadow-md border border-white/50 flex items-center justify-center shrink-0">
+                <img
+                  src="/logo-genbi.png"
+                  alt="Logo GenBI"
+                  draggable={false}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div>
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-extrabold tracking-tight text-white">SIMAK</span>
+                  <span className="text-xs font-extrabold tracking-tight text-blue-300">GENBI</span>
+                </div>
+                <p className="text-[9px] font-bold text-blue-200/90 tracking-wider uppercase leading-none mt-0.5">
+                  KOMISARIAT UNMA
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Center: Foto Avatar & Identitas Lengkap Anggota */}
+          <div className="relative z-10 text-center my-auto py-1">
+            {/* Avatar Profile Ring */}
+            <div
+              data-no-flip
+              onClick={(e) => {
+                e.stopPropagation();
+                avatarFileInputRef.current?.click();
+              }}
+              className="group relative w-19 h-19 mx-auto mb-2 cursor-pointer"
+              title="Klik untuk memasang / mengganti foto profil ID Card"
+            >
+              <div className="w-full h-full rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-blue-400 to-indigo-400 shadow-xl shadow-blue-900/50 relative overflow-hidden">
+                <div className="w-full h-full rounded-full bg-slate-900 border-2 border-white flex items-center justify-center text-white font-black text-2xl uppercase overflow-hidden">
+                  {profile.avatarUrl ? (
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.fullName}
+                      draggable={false}
+                      className="w-full h-full object-cover"
+                      crossOrigin="anonymous"
+                    />
+                  ) : (
+                    profile.fullName.charAt(0)
+                  )}
+                </div>
+
+                {/* Hover Overlay Kamera */}
+                <div className="absolute inset-0 bg-slate-950/60 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-[9px] font-bold">
+                  <Camera className="w-4 h-4 text-white mb-0.5" />
+                  <span>{profile.avatarUrl ? 'Ganti' : 'Pasang'}</span>
+                </div>
+              </div>
+
+              <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-500 border-2 border-slate-900 flex items-center justify-center shadow-xs">
+                {profile.avatarUrl ? (
+                  <CheckCircle2 className="w-3 h-3 text-white" />
+                ) : (
+                  <Camera className="w-2.5 h-2.5 text-white" />
+                )}
+              </span>
+            </div>
+
+            {/* Nama Lengkap */}
+            <h3 className="text-sm sm:text-base font-black text-white tracking-wide uppercase px-2 line-clamp-1 leading-snug drop-shadow-sm">
+              {profile.fullName}
+            </h3>
+
+            {/* NPM Capsule */}
+            <div className="mt-1">
+              <span className="font-mono text-xs font-bold text-blue-200 bg-black/40 backdrop-blur-md px-3 py-0.5 rounded-full border border-white/15 tracking-wider inline-block">
+                NPM {profile.npm || profile.nim}
+              </span>
+            </div>
+
+            {/* Divisi & Jabatan Badge */}
+            <p className="text-[11px] text-blue-100 font-medium mt-1">
+              {profile.division}
+            </p>
+
+            <div className="mt-1.5 flex justify-center">
+              {(() => {
+                if (profile.role === 'kadiv') {
+                  return (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-black text-[9px] uppercase tracking-wider shadow-sm">
+                      Kepala Divisi
+                    </span>
+                  );
+                }
+                if (profile.role === 'admin') {
+                  return (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-500 text-white font-black text-[9px] uppercase tracking-wider shadow-sm border border-blue-400/40">
+                      <ShieldCheck className="w-2.5 h-2.5 text-white" />
+                      {resolveUserJabatan(profile)}
+                    </span>
+                  );
+                }
+                return (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/15 text-blue-100 font-bold text-[9px] uppercase tracking-wider border border-white/20">
+                    Anggota
+                  </span>
+                );
+              })()}
+            </div>
+
+            {/* QR Code Presensi Resmi dalam Card Tile Putih */}
+            <div className="mt-2.5 inline-block p-2 bg-white rounded-2xl shadow-xl shadow-black/30 border-2 border-blue-400/30">
+              <QRCodeSVG
+                value={`GENBI-MEMBER:${profile.id}:${profile.npm || profile.nim}:${profile.division}`}
+                size={110}
+                level="H"
+                includeMargin={false}
+              />
+            </div>
+            <span className="text-[8px] font-mono font-bold text-blue-300/80 block uppercase tracking-widest mt-1">
+              ID PRESENSI DIGITAL RESMI
+            </span>
+          </div>
+
+          {/* Footer Kartu Institusional Presisi (Tanpa Alamat Website) */}
+          <div className="relative z-10 pt-2.5 border-t border-white/15 text-center space-y-0.5">
+            <p className="text-[9px] font-bold text-blue-200 tracking-wider uppercase">
+              BANK INDONESIA &bull; ENERGI UNTUK NEGERI
+            </p>
+            <p className="text-[8px] text-blue-300/70 font-medium uppercase tracking-widest">
+              GENBI KOMISARIAT UNIVERSITAS MAJALENGKA
+            </p>
+          </div>
+        </div>
+      ) : (
+        /* ================= TAMPAK BELAKANG (SMART ID VERTIKAL RESMI SIMAK GENBI) ================= */
+        <div className="h-full flex flex-col justify-between relative px-5 pt-5 pb-4 text-white text-center">
+          {/* Header Belakang */}
+          <div className="relative z-10 border-b border-white/15 pb-2">
+            <h4 className="text-[11px] font-black tracking-widest text-white uppercase">
+              KARTU TANDA PENERIMA BEASISWA
+            </h4>
+            <p className="text-[9px] text-blue-200/80 font-medium uppercase mt-0.5">
+              Komisariat Universitas Majalengka
+            </p>
+          </div>
+
+          {/* Logo Besar & Nilai Filosofis GenBI */}
+          <div className="relative z-10 my-auto py-2 space-y-3">
+            <div className="w-20 h-20 rounded-3xl bg-white p-2.5 mx-auto shadow-2xl border border-white/40 flex items-center justify-center">
+              <img
+                src="/logo-genbi.png"
+                alt="Logo GenBI"
+                draggable={false}
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-xs font-black tracking-widest uppercase text-white">
+                GENERASI BARU INDONESIA
+              </h3>
+              <p className="text-[10px] text-amber-300 font-bold tracking-wide">
+                Frontrunners &bull; Change Agents &bull; Future Leaders
+              </p>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-[9px] text-blue-100/90 leading-relaxed max-w-[270px] mx-auto text-center font-medium">
+              Kartu ini merupakan tanda pengenal digital resmi penerima Beasiswa Bank Indonesia di Universitas Majalengka. Berlaku selama periode kepengurusan aktif.
+            </div>
+          </div>
+
+          {/* Footer Belakang Presisi (Tanpa Alamat Website) */}
+          <div className="relative z-10 pt-2.5 border-t border-white/15 text-center space-y-0.5">
+            <p className="text-[9px] font-bold text-blue-200 tracking-wider uppercase">
+              BANK INDONESIA &bull; ENERGI UNTUK NEGERI
+            </p>
+            <p className="text-[8px] text-blue-300/70 font-medium uppercase tracking-widest">
+              SIMAK GENBI &bull; SISTEM MANAJEMEN &amp; KEAKTIFAN
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
       {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
@@ -3348,216 +3571,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
               </div>
 
-              {/* KARTU IDENTITAS VERTIKAL RESMI SIMAK GENBI (SMART ID CARD) */}
-              <div className="relative">
-              {(['front', 'back'] as const).map((side) => (
-              <div
-                key={side}
-                ref={(element) => { memberCardRefs.current[side] = element; }}
-                aria-hidden={side !== cardSide}
-                inert={side !== cardSide}
-                className={`${side === cardSide ? 'relative' : 'absolute top-0 right-[200vw] pointer-events-none'} max-w-[330px] w-full mx-auto rounded-[32px] overflow-hidden select-none transition-all duration-300 shadow-2xl shadow-blue-950/40 border border-white/20`}
-                style={{
-                  aspectRatio: '1 / 1.58',
-                  background: 'linear-gradient(155deg, #061127 0%, #0d2556 42%, #143575 75%, #081736 100%)',
-                }}
-              >
-                {/* Visual Glass Sheen & Holographic Mesh Lighting */}
-                <div className="absolute inset-0 bg-gradient-to-tr from-white/10 via-transparent to-white/5 pointer-events-none" />
-                <div className="absolute -top-24 -right-24 w-60 h-60 rounded-full bg-blue-500/25 blur-2xl pointer-events-none" />
-                <div className="absolute -bottom-24 -left-24 w-60 h-60 rounded-full bg-indigo-500/25 blur-2xl pointer-events-none" />
-                
-                {/* Geometric Security Concentric Rings (Ciri Khas Cetak Pengaman Uang / Kartu Bank Indonesia) */}
-                <div className="absolute -right-16 top-28 w-64 h-64 rounded-full border border-white/5 pointer-events-none" />
-                <div className="absolute -right-28 top-16 w-88 h-88 rounded-full border border-white/5 pointer-events-none" />
-                <div className="absolute -left-20 bottom-16 w-56 h-56 rounded-full border border-white/5 pointer-events-none" />
-
-                {/* 1. Lubang Tali Lanyard / Smart ID Slot */}
-                <div className="pt-3 pb-1 flex justify-center relative z-10">
-                  <div className="w-12 h-2 rounded-full bg-white/20 border border-white/30 shadow-inner" />
-                </div>
-
-                {side === 'front' ? (
-                  /* ================= TAMPAK DEPAN (SMART ID VERTIKAL RESMI SIMAK GENBI) ================= */
-                  <div className="h-[calc(100%-20px)] flex flex-col justify-between relative px-5 pt-1 pb-4 text-white">
-                    {/* Header: Logo Resmi & Brand SIMAK GENBI */}
-                    <div className="relative z-10 flex items-center justify-between pb-2.5 border-b border-white/15">
-                      <div className="flex items-center gap-2">
-                        <div className="w-9 h-9 rounded-xl bg-white p-1.5 shadow-md border border-white/50 flex items-center justify-center shrink-0">
-                          <img
-                            src="/logo-genbi.png"
-                            alt="Logo GenBI"
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-xs font-extrabold tracking-tight text-white">SIMAK</span>
-                            <span className="text-xs font-extrabold tracking-tight text-blue-300">GENBI</span>
-                          </div>
-                          <p className="text-[9px] font-bold text-blue-200/90 tracking-wider uppercase leading-none mt-0.5">
-                            KOMISARIAT UNMA
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Center: Foto Avatar & Identitas Lengkap Anggota */}
-                    <div className="relative z-10 text-center my-auto py-1">
-                      {/* Avatar Profile Ring */}
-                      <div
-                        onClick={() => avatarFileInputRef.current?.click()}
-                        className="group relative w-19 h-19 mx-auto mb-2 cursor-pointer"
-                        title="Klik untuk memasang / mengganti foto profil ID Card"
-                      >
-                        <div className="w-full h-full rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-blue-400 to-indigo-400 shadow-xl shadow-blue-900/50 relative overflow-hidden">
-                          <div className="w-full h-full rounded-full bg-slate-900 border-2 border-white flex items-center justify-center text-white font-black text-2xl uppercase overflow-hidden">
-                            {profile.avatarUrl ? (
-                              <img
-                                src={profile.avatarUrl}
-                                alt={profile.fullName}
-                                className="w-full h-full object-cover"
-                                crossOrigin="anonymous"
-                              />
-                            ) : (
-                              profile.fullName.charAt(0)
-                            )}
-                          </div>
-
-                          {/* Hover Overlay Kamera */}
-                          <div className="absolute inset-0 bg-slate-950/60 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-[9px] font-bold">
-                            <Camera className="w-4 h-4 text-white mb-0.5" />
-                            <span>{profile.avatarUrl ? 'Ganti' : 'Pasang'}</span>
-                          </div>
-                        </div>
-
-                        <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-500 border-2 border-slate-900 flex items-center justify-center shadow-xs">
-                          {profile.avatarUrl ? (
-                            <CheckCircle2 className="w-3 h-3 text-white" />
-                          ) : (
-                            <Camera className="w-2.5 h-2.5 text-white" />
-                          )}
-                        </span>
-                      </div>
-
-                      {/* Nama Lengkap */}
-                      <h3 className="text-sm sm:text-base font-black text-white tracking-wide uppercase px-2 line-clamp-1 leading-snug drop-shadow-sm">
-                        {profile.fullName}
-                      </h3>
-
-                      {/* NPM Capsule */}
-                      <div className="mt-1">
-                        <span className="font-mono text-xs font-bold text-blue-200 bg-black/40 backdrop-blur-md px-3 py-0.5 rounded-full border border-white/15 tracking-wider inline-block">
-                          NPM {profile.npm || profile.nim}
-                        </span>
-                      </div>
-
-                      {/* Divisi & Jabatan Badge */}
-                      <p className="text-[11px] text-blue-100 font-medium mt-1">
-                        {profile.division}
-                      </p>
-
-                      <div className="mt-1.5 flex justify-center">
-                        {(() => {
-                          if (profile.role === 'kadiv') {
-                            return (
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-black text-[9px] uppercase tracking-wider shadow-sm">
-                                Kepala Divisi
-                              </span>
-                            );
-                          }
-                          if (profile.role === 'admin') {
-                            return (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-500 text-white font-black text-[9px] uppercase tracking-wider shadow-sm border border-blue-400/40">
-                                <ShieldCheck className="w-2.5 h-2.5 text-white" />
-                                {resolveUserJabatan(profile)}
-                              </span>
-                            );
-                          }
-                          return (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/15 text-blue-100 font-bold text-[9px] uppercase tracking-wider border border-white/20">
-                              Anggota
-                            </span>
-                          );
-                        })()}
-                      </div>
-
-                      {/* QR Code Presensi Resmi dalam Card Tile Putih */}
-                      <div className="mt-2.5 inline-block p-2 bg-white rounded-2xl shadow-xl shadow-black/30 border-2 border-blue-400/30">
-                        <QRCodeSVG
-                          value={`GENBI-MEMBER:${profile.id}:${profile.npm || profile.nim}:${profile.division}`}
-                          size={110}
-                          level="H"
-                          includeMargin={false}
-                        />
-                      </div>
-                      <span className="text-[8px] font-mono font-bold text-blue-300/80 block uppercase tracking-widest mt-1">
-                        ID PRESENSI DIGITAL RESMI
-                      </span>
-                    </div>
-
-                    {/* Footer Kartu Institusional Presisi (Tanpa Alamat Website) */}
-                    <div className="relative z-10 pt-2.5 border-t border-white/15 text-center space-y-0.5">
-                      <p className="text-[9px] font-bold text-blue-200 tracking-wider uppercase">
-                        BANK INDONESIA &bull; ENERGI UNTUK NEGERI
-                      </p>
-                      <p className="text-[8px] text-blue-300/70 font-medium uppercase tracking-widest">
-                        GENBI KOMISARIAT UNIVERSITAS MAJALENGKA
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  /* ================= TAMPAK BELAKANG (SMART ID VERTIKAL RESMI SIMAK GENBI) ================= */
-                  <div className="h-[calc(100%-20px)] flex flex-col justify-between relative px-5 pt-3 pb-4 text-white text-center">
-                    {/* Header Belakang */}
-                    <div className="relative z-10 border-b border-white/15 pb-2">
-                      <h4 className="text-[11px] font-black tracking-widest text-white uppercase">
-                        KARTU TANDA PENERIMA BEASISWA
-                      </h4>
-                      <p className="text-[9px] text-blue-200/80 font-medium uppercase mt-0.5">
-                        Komisariat Universitas Majalengka
-                      </p>
-                    </div>
-
-                    {/* Logo Besar & Nilai Filosofis GenBI */}
-                    <div className="relative z-10 my-auto py-2 space-y-3">
-                      <div className="w-20 h-20 rounded-3xl bg-white p-2.5 mx-auto shadow-2xl border border-white/40 flex items-center justify-center">
-                        <img
-                          src="/logo-genbi.png"
-                          alt="Logo GenBI"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <h3 className="text-xs font-black tracking-widest uppercase text-white">
-                          GENERASI BARU INDONESIA
-                        </h3>
-                        <p className="text-[10px] text-amber-300 font-bold tracking-wide">
-                          Frontrunners &bull; Change Agents &bull; Future Leaders
-                        </p>
-                      </div>
-
-                      <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-[9px] text-blue-100/90 leading-relaxed max-w-[270px] mx-auto text-center font-medium">
-                        Kartu ini merupakan tanda pengenal digital resmi penerima Beasiswa Bank Indonesia di Universitas Majalengka. Berlaku selama periode kepengurusan aktif.
-                      </div>
-                    </div>
-
-                    {/* Footer Belakang Presisi (Tanpa Alamat Website) */}
-                    <div className="relative z-10 pt-2.5 border-t border-white/15 text-center space-y-0.5">
-                      <p className="text-[9px] font-bold text-blue-200 tracking-wider uppercase">
-                        BANK INDONESIA &bull; ENERGI UNTUK NEGERI
-                      </p>
-                      <p className="text-[8px] text-blue-300/70 font-medium uppercase tracking-widest">
-                        SIMAK GENBI &bull; SISTEM MANAJEMEN &amp; KEAKTIFAN
-                      </p>
-                    </div>
-                  </div>
-                )}
+              {/* KARTU IDENTITAS VERTIKAL RESMI SIMAK GENBI (LANYARD SMART ID CARD) */}
+              <div ref={cardStageRef} className="relative w-full">
+                <LanyardBadge
+                  front={renderIdCardFace('front')}
+                  back={renderIdCardFace('back')}
+                  side={cardSide}
+                  onSideChange={setCardSide}
+                  cardWidth={cardWidth}
+                  height={`${Math.round(cardWidth * 1.58 + 200)}px`}
+                  strapText="SIMAK GENBI"
+                  strapLabel="KOMISARIAT UNMA"
+                  strapColor="#0f2f6b"
+                  inkColor="#e7c26f"
+                  faceRefs={memberCardRefs}
+                  captureRef={lanyardCaptureRef}
+                />
               </div>
-
-              ))}
-              </div>
+              <p className="text-center text-[10px] font-semibold text-slate-400 mt-1">
+                Tarik kartu untuk mengayun, klik untuk membalik sisi
+              </p>
 
               {/* Quick Actions (Presensi QR, Tugas Delegasi BI Wilayah 9 & 10, Ajukan Izin) */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -5153,7 +5186,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <input
                       ref={proofFileInputRef}
                       type="file"
-                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      accept="image/*,application/pdf,.heic,.heif,.pdf"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -5342,7 +5375,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   <input
                     ref={delegasiFileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/*,.heic,.heif"
                     onChange={(e) => {
                       e.preventDefault();
                       e.stopPropagation();

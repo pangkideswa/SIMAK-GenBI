@@ -34,9 +34,13 @@ async function compressImageIfNeeded(
     lng?: number | null;
   }
 ): Promise<File> {
-  const needsWatermark = Boolean(watermarkOptions?.enabled) && file.type.startsWith('image/');
+  const fileExt = (file.name.split('.').pop() || '').toLowerCase();
+  const isImageFile =
+    file.type.startsWith('image/') ||
+    ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'jfif'].includes(fileExt);
+  const needsWatermark = Boolean(watermarkOptions?.enabled) && isImageFile;
   // Hanya proses jika file bertipe gambar dan ukurannya > 200 KB atau butuh watermark
-  if (!file.type.startsWith('image/') || (file.size <= 200 * 1024 && !needsWatermark)) {
+  if (!isImageFile || (file.size <= 200 * 1024 && !needsWatermark)) {
     return file;
   }
 
@@ -167,26 +171,47 @@ export async function uploadProofToGDrive(
   metadata: GDriveUploadMetadata
 ): Promise<GDriveUploadResult> {
   // 1. Validasi Keamanan Berkas (Defense-in-Depth):
-  // Batas ukuran berkas maksimal 5 MB
-  const MAX_FILE_SIZE = 5 * 1024 * 1024;
-  if (file.size > MAX_FILE_SIZE) {
-    throw new Error('Ukuran berkas melebihi batas maksimal 5 MB. Harap unggah berkas yang lebih kecil.');
-  }
+  // Berkas gambar dari kamera HP bisa berukuran besar (10-20 MB) dan akan dikompresi
+  // terlebih dahulu sebelum dicek batas akhir 5 MB.
+  const MAX_FINAL_FILE_SIZE = 5 * 1024 * 1024;
+  const MAX_RAW_IMAGE_SIZE = 30 * 1024 * 1024;
 
-  // Validasi format/MIME type yang sah (hanya gambar umum & PDF)
-  const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+  const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'jfif', 'pdf'];
+  const extFromMime: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/pjpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/heic': 'heic',
+    'image/heif': 'heif',
+    'image/jfif': 'jfif',
+    'application/pdf': 'pdf',
+  };
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   const mime = (file.type || '').toLowerCase();
+  // Sebagian file picker HP (galeri, Google Drive, WhatsApp) mengirim MIME kosong
+  // atau nama berkas tanpa ekstensi. Tentukan ekstensi dari MIME/ekstensi yang tersedia.
+  const resolvedExt = allowedExtensions.includes(ext) ? ext : extFromMime[mime] || ext;
 
-  const isMimeAllowed = mime.startsWith('image/') || mime === 'application/pdf';
-  const isExtAllowed = allowedExtensions.includes(ext);
+  const isImage =
+    mime.startsWith('image/') ||
+    ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'jfif'].includes(resolvedExt);
+  const isPdf = mime === 'application/pdf' || resolvedExt === 'pdf';
 
-  if (!isMimeAllowed || !isExtAllowed) {
-    throw new Error('Format berkas tidak diizinkan. Sistem hanya menerima berkas Foto (JPG, PNG, WEBP) atau Dokumen PDF resmi.');
+  if ((!isImage && !isPdf) || !allowedExtensions.includes(resolvedExt)) {
+    throw new Error('Format berkas tidak diizinkan. Sistem hanya menerima berkas Foto (JPG, PNG, WEBP, HEIC) atau Dokumen PDF resmi.');
+  }
+
+  if (!isImage && file.size > MAX_FINAL_FILE_SIZE) {
+    throw new Error('Ukuran berkas melebihi batas maksimal 5 MB. Harap unggah berkas yang lebih kecil.');
+  }
+  if (isImage && file.size > MAX_RAW_IMAGE_SIZE) {
+    throw new Error('Ukuran foto terlalu besar (maksimal 30 MB). Harap unggah foto yang lebih kecil.');
   }
 
   // 2. Kompresi gambar & tambahkan watermark jika diminta (delegasi)
-  const processedFile = await compressImageIfNeeded(file, {
+  let processedFile = await compressImageIfNeeded(file, {
     enabled: metadata.addWatermark,
     uploaderName: metadata.uploaderName,
     uploaderNpm: metadata.uploaderNpm,
@@ -194,6 +219,18 @@ export async function uploadProofToGDrive(
     lat: metadata.lat,
     lng: metadata.lng,
   });
+
+  // Normalisasi nama & MIME berkas dari picker HP yang kadang kosong
+  if (!processedFile.type) {
+    processedFile = new File([processedFile], processedFile.name, {
+      type: isPdf ? 'application/pdf' : 'image/jpeg',
+      lastModified: Date.now(),
+    });
+  }
+
+  if (processedFile.size > MAX_FINAL_FILE_SIZE) {
+    throw new Error('Ukuran berkas setelah diproses masih melebihi 5 MB. Harap pilih berkas yang lebih kecil.');
+  }
 
   const gdriveEndpoint =
     import.meta.env.VITE_GDRIVE_UPLOAD_URL ||
@@ -204,8 +241,10 @@ export async function uploadProofToGDrive(
   const subFolder = category === 'delegasi' ? 'Dokumentasi Delegasi' : 'Surat Izin & Validasi';
   const filePrefix = category === 'delegasi' ? 'DELEGASI' : 'IZIN';
   const cleanNpm = (metadata.uploaderNpm || 'NPM').replace(/[^a-zA-Z0-9_-]/g, '');
-  const cleanExt = (processedFile.name.split('.').pop() || 'jpg').toLowerCase();
-  const safeExt = allowedExtensions.includes(cleanExt) ? cleanExt : 'jpg';
+  const cleanExt = (processedFile.name.split('.').pop() || '').toLowerCase();
+  const safeExt = allowedExtensions.includes(cleanExt)
+    ? cleanExt
+    : extFromMime[(processedFile.type || '').toLowerCase()] || resolvedExt || 'jpg';
   const targetFileName = `${filePrefix}_${cleanNpm}_${Date.now()}.${safeExt}`;
 
   // 2. Jika Google Apps Script terkonfigurasi, coba unggah ke Google Drive dengan timeout 12 detik
