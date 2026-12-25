@@ -130,13 +130,17 @@ export default async function handler(req, res) {
   const appUrl = (process.env.APP_URL || requestOrigin || 'https://simakgenbi.web.id').replace(/\/+$/, '');
 
   try {
+    const adminHeaders = {
+      apikey: serviceRoleKey,
+      'Content-Type': 'application/json',
+    };
+    if (!serviceRoleKey.startsWith('sb_')) {
+      adminHeaders.Authorization = `Bearer ${serviceRoleKey}`;
+    }
+
     const linkResponse = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
       method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: adminHeaders,
       body: JSON.stringify({
         type: 'recovery',
         email,
@@ -149,16 +153,37 @@ export default async function handler(req, res) {
       const message = String(
         linkData?.msg || linkData?.error_description || linkData?.message || linkData?.error || ''
       );
-      if (linkResponse.status === 404 || /user.*not.*found|not.*found/i.test(message)) {
+      const upstreamCode = String(linkData?.error_code || linkData?.code || '');
+      const isUserNotFound =
+        linkResponse.status === 404 &&
+        Boolean(linkData) &&
+        (/user.*not.*found|not.*found/i.test(message) ||
+          upstreamCode.toLowerCase() === 'user_not_found' ||
+          String(linkData?.code || '') === '404');
+
+      if (isUserNotFound) {
         return res.status(404).json({
           code: 'user_not_found',
           error: 'Email belum terdaftar atau akun belum diaktivasi. Periksa kembali email Anda.',
         });
       }
-      console.error('[send-reset-email] Supabase generate_link failed:', linkResponse.status, message);
+
+      const isAuthIssue =
+        linkResponse.status === 401 ||
+        linkResponse.status === 403 ||
+        /invalid api key|bad_jwt|invalid_jwt|unauthorized|invalid.*credential/i.test(message);
+      console.error(
+        '[send-reset-email] Supabase generate_link failed:',
+        linkResponse.status,
+        upstreamCode,
+        message
+      );
       return res.status(502).json({
-        code: 'link_failed',
-        error: 'Gagal membuat tautan reset password. Coba lagi beberapa saat lagi.',
+        code: isAuthIssue ? 'supabase_auth_failed' : 'link_failed',
+        error: isAuthIssue
+          ? 'Kunci admin Supabase ditolak. Periksa SUPABASE_SERVICE_ROLE_KEY di Vercel.'
+          : 'Gagal membuat tautan reset password. Coba lagi beberapa saat lagi.',
+        detail: `${upstreamCode} ${message}`.trim().slice(0, 300),
       });
     }
 
@@ -167,7 +192,8 @@ export default async function handler(req, res) {
       console.error('[send-reset-email] Supabase generate_link returned no action_link');
       return res.status(502).json({
         code: 'link_failed',
-        error: 'Tautan reset password tidak dapat dibuat. Coba lagi beberapa saat lagi.',
+        error: 'Tautan reset password tidak dapat dibuat. Periksa SUPABASE_URL di Vercel.',
+        detail: 'action_link missing',
       });
     }
 
@@ -190,9 +216,13 @@ export default async function handler(req, res) {
     const resendData = await resendResponse.json().catch(() => null);
     if (!resendResponse.ok) {
       console.error('[send-reset-email] Resend failed:', resendResponse.status, resendData);
+      const resendMessage = String(
+        resendData?.message || resendData?.error?.message || resendData?.error || ''
+      );
       return res.status(502).json({
         code: 'delivery_failed',
         error: 'Email reset gagal dikirim lewat layanan Resend. Coba lagi beberapa saat atau hubungi Super Admin.',
+        detail: resendMessage.slice(0, 300),
       });
     }
 

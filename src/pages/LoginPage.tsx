@@ -155,13 +155,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const rawMessage = String(err?.message || '');
       const rawCode = String(err?.code || '').toLowerCase();
       const isEmailDeliveryIssue =
-        ['delivery_failed', 'config_error', 'rate_limited', 'link_failed', 'server_error'].includes(rawCode) ||
+        [
+          'delivery_failed',
+          'config_error',
+          'rate_limited',
+          'link_failed',
+          'supabase_auth_failed',
+          'server_error',
+        ].includes(rawCode) ||
         /rate limit|too many requests|failed to fetch|email reset gagal dikirim/i.test(rawMessage);
 
-      if (isEmailDeliveryIssue) {
+      if (/failed to fetch|networkerror/i.test(rawMessage)) {
         setForgotNeedsAdminHelp(true);
         setForgotError(
-          'Email reset gagal dikirim lewat layanan Resend. Coba lagi beberapa saat atau hubungi Super Admin untuk bantuan reset PIN.'
+          'Tidak dapat terhubung ke server reset PIN. Periksa koneksi internet lalu coba lagi, atau hubungi Super Admin.'
+        );
+      } else if (isEmailDeliveryIssue) {
+        setForgotNeedsAdminHelp(true);
+        setForgotError(
+          rawMessage || 'Email reset gagal dikirim lewat layanan Resend. Coba lagi beberapa saat atau hubungi Super Admin.'
         );
       } else {
         setForgotError(rawMessage || 'Gagal mengirim email reset password.');
