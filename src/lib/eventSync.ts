@@ -231,6 +231,66 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
     console.warn('Catatan database saat menyimpan event (menggunakan penyimpanan lokal):', err);
   }
 
+  // 4. Sinkronkan bobot poin terbaru ke seluruh catatan presensi lokal (simak_all_attendances & simak_attendances_*)
+  // agar perubahan poin acara (mis. 50 -> 100) langsung memengaruhi semua anggota yang sudah presensi
+  try {
+    const targetTitleLower = String(savedEvent.title || '').trim().toLowerCase();
+    const oldTitleLower = String(eventPayload.title || '').trim().toLowerCase();
+    const syncList = (arr: any[]) => {
+      let changed = false;
+      const updated = arr.map((att: any) => {
+        if (!att || String(att.event_id || '').startsWith('bph-nilai-')) return att;
+        const attTitleLower = String(att.event_title || '').trim().toLowerCase();
+        const isMatch =
+          att.event_id === savedEvent.id ||
+          att.event_id === eventId ||
+          (targetTitleLower && attTitleLower === targetTitleLower) ||
+          (oldTitleLower && attTitleLower === oldTitleLower);
+        if (!isMatch) return att;
+        if (att.status === 'hadir' || att.status === 'delegasi') {
+          if (Number(att.event_points) !== Number(savedEvent.points) || att.event_title !== savedEvent.title) {
+            changed = true;
+            return {
+              ...att,
+              event_points: Number(savedEvent.points),
+              event_title: savedEvent.title,
+            };
+          }
+        }
+        return att;
+      });
+      return { updated, changed };
+    };
+
+    const rawAll = localStorage.getItem('simak_all_attendances');
+    if (rawAll) {
+      const parsedAll = JSON.parse(rawAll);
+      if (Array.isArray(parsedAll)) {
+        const { updated, changed } = syncList(parsedAll);
+        if (changed) localStorage.setItem('simak_all_attendances', JSON.stringify(updated));
+      }
+    }
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('simak_attendances_')) {
+        const rawUserAtt = localStorage.getItem(key);
+        if (!rawUserAtt) continue;
+        const parsedUserAtt = JSON.parse(rawUserAtt);
+        if (Array.isArray(parsedUserAtt)) {
+          const { updated, changed } = syncList(parsedUserAtt);
+          if (changed) localStorage.setItem(key, JSON.stringify(updated));
+        }
+      }
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('simak_attendance_sync', {
+        detail: { eventId: savedEvent.id, points: savedEvent.points },
+      })
+    );
+  } catch {}
+
   return { event: savedEvent, source };
 }
 

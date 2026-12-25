@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, type FormEvent } from 'react';
 import { DocumentVerificationView } from './components/DocumentVerificationView';
 import { SatelliteLoader } from './components/SatelliteLoader';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { supabase } from './lib/supabase';
 import { purgeSuperAdminFromCache, sanitizeMemberIdentity } from './lib/attendanceSync';
+import { KeyRound, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -75,6 +76,18 @@ export function App() {
   const [isVerifyingDoc, setIsVerifyingDoc] = useState(() => {
     return typeof window !== 'undefined' && window.location.search.includes('verify=doc');
   });
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => {
+    return (
+      typeof window !== 'undefined' &&
+      (window.location.hash.includes('type=recovery') ||
+        window.location.search.includes('type=recovery'))
+    );
+  });
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [recoveryConfirm, setRecoveryConfirm] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+  const [recoverySuccess, setRecoverySuccess] = useState('');
+  const [isSavingRecovery, setIsSavingRecovery] = useState(false);
 
   // Cek dan sinkronkan sesi autentikasi Supabase saat aplikasi dibuka
   useEffect(() => {
@@ -127,7 +140,11 @@ export function App() {
     checkSession();
 
     // Listener perubahan state auth
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+        return;
+      }
       if (!session) {
         setUser(null);
       }
@@ -187,6 +204,44 @@ export function App() {
     setUser(null);
   };
 
+  const handleSubmitRecoveryPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setRecoveryError('');
+    setRecoverySuccess('');
+
+    if (!recoveryPassword || recoveryPassword.length < 6) {
+      setRecoveryError('Password / PIN baru minimal 6 karakter.');
+      return;
+    }
+    if (recoveryPassword !== recoveryConfirm) {
+      setRecoveryError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    setIsSavingRecovery(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
+      if (error) throw error;
+      setRecoverySuccess('Password baru berhasil disimpan! Mengarahkan ke halaman login...');
+      setTimeout(async () => {
+        try {
+          await supabase.auth.signOut();
+        } catch {}
+        localStorage.removeItem('simak_user_session');
+        window.history.replaceState({}, '', window.location.pathname);
+        setUser(null);
+        setIsPasswordRecovery(false);
+        setRecoveryPassword('');
+        setRecoveryConfirm('');
+        setRecoverySuccess('');
+      }, 1400);
+    } catch (err: any) {
+      setRecoveryError(err?.message || 'Gagal memperbarui password baru.');
+    } finally {
+      setIsSavingRecovery(false);
+    }
+  };
+
   if (isInitializing) {
     return (
       <SatelliteLoader
@@ -194,6 +249,88 @@ export function App() {
         message="MEMUAT SIMAK GENBI"
         subMessage="Komisariat Universitas Majalengka • KPw BI Cirebon"
       />
+    );
+  }
+
+  if (isPasswordRecovery) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 p-4">
+        <div className="w-full max-w-sm rounded-[32px] bg-white p-6 sm:p-7 shadow-2xl border border-slate-200/80 space-y-4">
+          <div className="space-y-1">
+            <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-2">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">Buat Password / PIN Baru</h2>
+            <p className="text-xs text-slate-500">
+              Masukkan password baru minimal 6 karakter untuk akun SIMAK GENBI Anda.
+            </p>
+          </div>
+
+          {recoveryError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{recoveryError}</span>
+            </div>
+          )}
+
+          {recoverySuccess ? (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{recoverySuccess}</span>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmitRecoveryPassword} className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Password / PIN Baru
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={recoveryPassword}
+                  onChange={(e) => setRecoveryPassword(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Ulangi Password / PIN Baru
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={recoveryConfirm}
+                  onChange={(e) => setRecoveryConfirm(e.target.value)}
+                  placeholder="Ketik ulang password baru"
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.history.replaceState({}, '', window.location.pathname);
+                    setIsPasswordRecovery(false);
+                  }}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingRecovery}
+                  className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer disabled:opacity-60"
+                >
+                  {isSavingRecovery ? 'Menyimpan...' : 'Simpan Password'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
     );
   }
 

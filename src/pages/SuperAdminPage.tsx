@@ -2064,7 +2064,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
       <Footer className="border-t-blue-900/40 bg-slate-900/90 text-slate-300" />
 
       <MobileBottomNav
-        activeId={['simulator', 'system', 'audit', 'mubes-awards'].includes(activeTab) ? 'more' : activeTab}
+        activeId={['simulator', 'system', 'mubes-awards'].includes(activeTab) ? 'more' : activeTab}
         ariaLabel="Navigasi superadmin"
         items={[
           {

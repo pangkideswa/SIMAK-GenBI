@@ -1299,14 +1299,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   const evObj =
                     eventMap.get(a.event_id) ||
                     (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                  const pts = Number(a.event_points ?? evObj?.points ?? pSettings.delegasiPoints);
+                  const pts = Number(evObj?.points ?? a.event_points ?? pSettings.delegasiPoints);
                   rPoints += pts;
                 } else if (a.status === 'hadir') {
                   rSeluruhHadir += 1;
                   const evObj =
                     eventMap.get(a.event_id) ||
                     (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                  const pts = Number(a.event_points ?? evObj?.points ?? pSettings.defaultEventPoints);
+                  const pts = Number(evObj?.points ?? a.event_points ?? pSettings.defaultEventPoints);
                   rPoints += pts;
                 }
               }
@@ -2043,8 +2043,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             eventMap.get(att.event_id) ||
             (att.event_title ? eventByTitleMap.get(att.event_title.trim().toLowerCase()) : undefined);
           realPoints += Number(
-            att.event_points ??
-              evObj?.points ??
+            evObj?.points ??
+              att.event_points ??
               (att.status === 'delegasi' ? getPointSettings().delegasiPoints : getPointSettings().defaultEventPoints)
           );
         }

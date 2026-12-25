@@ -164,8 +164,24 @@ export async function changeUserPin(
     customPins[cleanId] = hashedNewPin;
     localStorage.setItem(USER_PINS_KEY, JSON.stringify(customPins));
 
-    // 2. Upayakan simpan update timestamp ke Supabase jika terhubung
+    // 2. Sinkronkan password baru ke Supabase Auth jika user sedang memiliki sesi Auth aktif (minimal 6 karakter)
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        if (trimmedNew.length < 6) {
+          return {
+            success: false,
+            message: 'Untuk akun terhubung Supabase, password/PIN baru minimal 6 karakter.',
+          };
+        }
+        const { error: authUpdErr } = await supabase.auth.updateUser({ password: trimmedNew });
+        if (authUpdErr) {
+          return {
+            success: false,
+            message: 'Gagal memperbarui password di server autentikasi: ' + authUpdErr.message,
+          };
+        }
+      }
       await (supabase.from('profiles') as any)
         .update({ updated_at: new Date().toISOString() })
         .eq('npm', cleanId);

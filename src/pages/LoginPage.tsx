@@ -1,4 +1,3 @@
-import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect } from 'react';
 import {
   IdCard,
@@ -77,23 +76,57 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       let emailTarget = forgotInput.trim();
 
       if (!emailTarget.includes('@')) {
-        const { data: resolvedEmail, error: rpcErr } = await (supabase.rpc as any)(
-          'get_email_by_npm',
-          { input_npm: emailTarget }
-        );
-        if (rpcErr || !resolvedEmail) {
-          // Coba fallback ke get_email_by_nim jika RPC lama masih terpasang
-          const { data: fallbackEmail } = await (supabase.rpc as any)(
-            'get_email_by_nim',
-            { input_nim: emailTarget }
+        const [{ data: authMember }, { data: profMember }] = await Promise.all([
+          (supabase.from('authorized_members') as any)
+            .select('is_claimed')
+            .or(`npm.eq.${emailTarget},nim.eq.${emailTarget}`)
+            .maybeSingle(),
+          (supabase.from('profiles') as any)
+            .select('id, email')
+            .or(`npm.eq.${emailTarget},nim.eq.${emailTarget}`)
+            .maybeSingle(),
+        ]);
+
+        const isActivated = Boolean(authMember?.is_claimed === true) || Boolean(profMember?.id);
+        if (!isActivated) {
+          throw new Error(
+            'Akun Anda belum diaktivasi. Silakan gunakan menu "Aktivasi Akun SIMAK" terlebih dahulu.'
           );
-          if (!fallbackEmail) {
-            throw new Error('NPM tidak ditemukan dalam sistem database.');
-          }
-          emailTarget = fallbackEmail;
-        } else {
-          emailTarget = resolvedEmail;
         }
+
+        let resolvedEmail: string | null = null;
+        try {
+          const { data } = await (supabase.rpc as any)('get_email_by_npm', {
+            input_npm: emailTarget,
+          });
+          if (data) resolvedEmail = data;
+        } catch {}
+
+        if (!resolvedEmail) {
+          try {
+            const { data } = await (supabase.rpc as any)('get_email_by_nim', {
+              input_nim: emailTarget,
+            });
+            if (data) resolvedEmail = data;
+          } catch {}
+        }
+
+        if (resolvedEmail && emailTarget === '2414101078' && resolvedEmail.toLowerCase() === 'admin@genbi-unma.ac.id') {
+          resolvedEmail = null;
+        }
+
+        if (!resolvedEmail && profMember?.email) {
+          if (!(emailTarget === '2414101078' && String(profMember.email).toLowerCase() === 'admin@genbi-unma.ac.id')) {
+            resolvedEmail = profMember.email;
+          }
+        }
+
+        if (!resolvedEmail) {
+          throw new Error(
+            'Email akun untuk NPM tersebut belum ditemukan. Silakan masukkan alamat Email yang Anda gunakan saat aktivasi.'
+          );
+        }
+        emailTarget = resolvedEmail;
       }
 
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(emailTarget, {
@@ -103,7 +136,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       if (resetErr) throw resetErr;
 
       setForgotSuccess(
-        `Tautan reset password berhasil dikirim ke ${emailTarget}. Buka email Anda (periksa juga folder Spam).`
+        `Tautan reset password berhasil dikirim ke ${emailTarget}. Buka email Anda (periksa juga folder Spam), lalu klik tautannya untuk membuat password baru.`
       );
     } catch (err: any) {
       setForgotError(err.message || 'Gagal mengirim email reset password.');
@@ -249,30 +282,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       let emailToLogin = identifier.trim();
 
       // Jika input berupa NPM (tidak mengandung @), wajib sudah terdaftar & diaktivasi di Supabase
-      let claimedMemberRecord: any = null;
-      let existingProfileRecord: any = null;
       if (!emailToLogin.includes('@')) {
-        // 1. Cek di authorized_members dan profiles secara paralel
-        try {
-          const [{ data: authMember }, { data: profMember }] = await Promise.all([
-            (supabase.from('authorized_members') as any)
-              .select('*')
-              .or(identityFilter(['npm', emailToLogin], ['nim', emailToLogin]))
-              .maybeSingle(),
-            (supabase.from('profiles') as any)
-              .select('*')
-              .or(identityFilter(['npm', emailToLogin], ['nim', emailToLogin]))
-              .maybeSingle(),
-          ]);
-          if (authMember) claimedMemberRecord = authMember;
-          if (profMember) existingProfileRecord = profMember;
-        } catch {}
+        const { data: accountState, error: accountStateError } = await (supabase.rpc as any)(
+          'check_authorized_npm',
+          { input_npm: emailToLogin }
+        );
 
-        const isActivated =
-          Boolean(claimedMemberRecord?.is_claimed === true) ||
-          Boolean(existingProfileRecord?.id);
-
-        if (!isActivated) {
+        if (accountStateError || !accountState?.authorized || accountState?.is_claimed !== true) {
           throw new Error(
             'Akun Anda belum diaktivasi. Silakan klik "Aktivasi Akun SIMAK" terlebih dahulu.'
           );
@@ -293,10 +309,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             });
             if (data) resolvedEmail = data;
           } catch {}
-        }
-
-        if (!resolvedEmail && existingProfileRecord?.email) {
-          resolvedEmail = existingProfileRecord.email;
         }
 
         if (resolvedEmail) {

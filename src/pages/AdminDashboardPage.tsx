@@ -6,7 +6,6 @@ import {
   Plus,
   QrCode,
   Users,
-  Download,
   CheckCircle,
   ExternalLink,
   X,
@@ -825,13 +824,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 rPoints += izinSakitPts;
               } else if (a.status === 'delegasi') {
                 rDelegasi += 1;
-                rPoints += Number(a.event_points ?? defaultDelPts);
+                const evObj =
+                  eventMap.get(a.event_id) ||
+                  (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
+                rPoints += Number(evObj?.points ?? a.event_points ?? defaultDelPts);
               } else if (a.status === 'hadir') {
                 rHadir += 1;
                 const evObj =
                   eventMap.get(a.event_id) ||
                   (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                const pts = Number(a.event_points ?? evObj?.points ?? defaultEvPts);
+                const pts = Number(evObj?.points ?? a.event_points ?? defaultEvPts);
                 rPoints += pts;
               }
             }
@@ -2189,7 +2191,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       );
       setShowEditEventModal(false);
       setEditingEvent(null);
-      showToast(`Agenda "${editEventTitle}" berhasil diperbarui!`, 'success');
+      await loadAdminData();
+      showToast(
+        result.source === 'database'
+          ? `Agenda "${editEventTitle}" diperbarui di database & poin seluruh peserta ikut disesuaikan!`
+          : `Agenda "${editEventTitle}" diperbarui & poin peserta disesuaikan secara lokal.`,
+        'success'
+      );
     } catch (err: any) {
       showToast('Gagal memperbarui acara: ' + (err.message || 'Terjadi kesalahan'), 'error');
     } finally {
@@ -2873,92 +2881,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     } finally {
       setIsSubmittingRejection(false);
     }
-  };
-
-  // Export Rekapitulasi LPJ Format Baku Bank Indonesia (Excel / CSV dengan UTF-8 BOM)
-  const handleExportCSV = () => {
-    if (evaluations.length === 0) {
-      showToast('Tidak ada data rekap untuk diekspor.', 'warning');
-      return;
-    }
-
-    const headers = [
-      'No',
-      'Nama',
-      'Prodi',
-      'NPM',
-      'Semester',
-      'Divisi',
-      'L/P',
-      'Penerimaan',
-      'HADIR',
-      'IZIN',
-      'SAKIT',
-      'DELEGASI',
-      'KEAKTIFAN',
-      'TOTAL',
-      'RANK',
-      'KET',
-    ];
-
-    const rows = evaluations.map((m, index) => {
-      const studentId = m.npm || m.nim || '-';
-      const rosterMeta = DEFAULT_ROSTER_60.find((r) => r.npm === normalizeStudentId(studentId));
-      const prodi = m.study_program || rosterMeta?.study_program || '-';
-      const semester = m.semester ?? rosterMeta?.semester ?? '-';
-      const gender = m.gender || rosterMeta?.gender || '-';
-      const penerimaan = m.penerimaan ?? rosterMeta?.penerimaan ?? '-';
-      const seluruhHadir = m.seluruh_hadir ?? m.total_hadir ?? 0;
-      const delegasiCount = m.delegasi_count ?? 0;
-      const keaktifanCount = m.keaktifan_count ?? 0;
-      const sakitCount = m.total_sakit ?? 0;
-
-      return [
-        index + 1,
-        `"${m.full_name}"`,
-        `"${prodi}"`,
-        `"${studentId}"`,
-        semester,
-        `"${m.division}"`,
-        `"${gender}"`,
-        penerimaan,
-        seluruhHadir,
-        m.total_izin,
-        sakitCount,
-        delegasiCount,
-        keaktifanCount,
-        m.total_points,
-        evaluationRank(m.total_points, evaluations),
-        `"${m.predicate}"`,
-      ];
-    });
-
-    const metadataLines = [
-      'LAPORAN PERTANGGUNGJAWABAN (LPJ) EVALUASI KEAKTIFAN PENERIMA BEASISWA BANK INDONESIA',
-      'KOMUNITAS GENERASI BARU INDONESIA (GenBI) KOMISARIAT UNIVERSITAS MAJALENGKA',
-      `Tanggal Dokumen : ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`,
-      `Total Penerima Beasiswa Terdaftar : ${evaluations.length} Mahasiswa`,
-      '',
-    ];
-
-    const csvContent =
-      '\uFEFF' +
-      metadataLines.join('\n') +
-      '\n' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute(
-      'download',
-      `LPJ_KEAKTIFAN_GENBI_UNMA_BI_${new Date().toISOString().split('T')[0]}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   // Export LPJ Excel (.xlsx) 4 Sheet persis sesuai Template BPH (KEAKTIFAN, DELEGASI, SELURUH, RANKING)
@@ -3708,15 +3630,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       title="Export Workbook Excel (.xlsx) 4 Sheet sesuai Template BPH"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5" />
-                      <span>Export Excel LPJ</span>
-                    </button>
-                    <button
-                      onClick={handleExportCSV}
-                      className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1 border border-slate-200 transition cursor-pointer"
-                      title="Export format CSV tunggal"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>CSV</span>
+                      <span>Export Excel (.xlsx)</span>
                     </button>
                   </div>
                 </div>
@@ -4605,7 +4519,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <input
                     type="number"
                     min={5}
-                    max={50}
+                    max={100}
                     value={newPoints}
                     onChange={(e) => setNewPoints(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600/30 focus:outline-none"
