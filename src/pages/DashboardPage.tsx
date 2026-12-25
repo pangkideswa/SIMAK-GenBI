@@ -37,7 +37,6 @@ import {
   Eye,
   EyeOff,
   Bell,
-  RotateCw,
   Trash2,
   Lock,
   ChevronLeft,
@@ -487,7 +486,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     if (!el) return;
     const update = () => {
       const w = el.clientWidth;
-      if (w > 0) setCardWidth(Math.min(330, Math.max(240, Math.round(w - 8))));
+      const maxWidth = window.innerWidth < 640 ? 272 : 330;
+      if (w > 0) setCardWidth(Math.min(maxWidth, Math.max(240, Math.round(w - 8))));
     };
     update();
     const observer = new ResizeObserver(update);
@@ -3135,6 +3135,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const renderIdCardFace = (side: 'front' | 'back') => (
     <div
+      style={{
+        width: 330,
+        height: 521,
+        transform: `scale(${cardWidth / 330})`,
+        transformOrigin: 'top left',
+      }}
+    >
+    <div
       className="relative w-full h-full rounded-[32px] overflow-hidden border border-white/20 text-white"
       style={{
         background: 'linear-gradient(155deg, #061127 0%, #0d2556 42%, #143575 75%, #081736 100%)',
@@ -3334,6 +3342,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 
@@ -3549,14 +3558,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setCardSide(cardSide === 'front' ? 'back' : 'front')}
-                    className="p-1.5 sm:p-2 rounded-xl bg-white/90 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 transition cursor-pointer shadow-xs"
-                    title="Putar Sisi Kartu"
-                  >
-                    <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  </button>
                   <button
                     type="button"
                     onClick={handleDownloadCardPng}

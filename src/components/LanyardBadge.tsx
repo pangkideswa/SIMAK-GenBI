@@ -476,10 +476,16 @@ export default function LanyardBadge({
       pts[iT].w = 0.8
       card.style.cursor = "grab"
     }
+    const onCancel = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return
+      drag = null
+      pts[iT].w = 0.8
+      card.style.cursor = "grab"
+    }
     card.addEventListener("pointerdown", onDown)
     card.addEventListener("pointermove", onMove)
     card.addEventListener("pointerup", onUp)
-    card.addEventListener("pointercancel", onUp)
+    card.addEventListener("pointercancel", onCancel)
 
     let raf = 0
     let acc = 0
@@ -575,7 +581,7 @@ export default function LanyardBadge({
       card.removeEventListener("pointerdown", onDown)
       card.removeEventListener("pointermove", onMove)
       card.removeEventListener("pointerup", onUp)
-      card.removeEventListener("pointercancel", onUp)
+      card.removeEventListener("pointercancel", onCancel)
       if (captureRef && captureRef.current === handle) captureRef.current = null
     }
   }, [reduced, cw, ch, ringR, clipH, lookKey, captureRef])
@@ -656,7 +662,7 @@ export default function LanyardBadge({
           height: ch + ringR + clipH,
           transformOrigin: "50% 0",
           cursor: "grab",
-          touchAction: "none",
+          touchAction: "pan-y",
           willChange: "transform",
         }}
       >
