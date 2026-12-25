@@ -164,16 +164,6 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
     console.warn('Gagal menyimpan event overrides:', e);
   }
 
-  // 2. Broadcast ke seluruh tab / halaman React aktif & P2P Mesh Realtime (Desktop & Mobile)
-  try {
-    window.dispatchEvent(
-      new CustomEvent('simak_event_sync', {
-        detail: fullEvent,
-      })
-    );
-    broadcastEventMutated(fullEvent);
-  } catch {}
-
   // 3. Simpan ke Database Supabase jika memungkinkan
   let savedEvent = fullEvent;
   let source: 'database' | 'local' = 'local';
@@ -236,6 +226,10 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
   try {
     const targetTitleLower = String(savedEvent.title || '').trim().toLowerCase();
     const oldTitleLower = String(eventPayload.title || '').trim().toLowerCase();
+    const newPoints = Number(savedEvent.points || 0);
+    const affectedUsers = new Map<string, { userId?: string; npm?: string; delta: number }>();
+    const countedAttendanceIds = new Set<string>();
+
     const syncList = (arr: any[]) => {
       let changed = false;
       const updated = arr.map((att: any) => {
@@ -248,11 +242,27 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
           (oldTitleLower && attTitleLower === oldTitleLower);
         if (!isMatch) return att;
         if (att.status === 'hadir' || att.status === 'delegasi') {
-          if (Number(att.event_points) !== Number(savedEvent.points) || att.event_title !== savedEvent.title) {
+          const oldPoints = Number(att.event_points);
+          const delta = Number.isFinite(oldPoints) ? newPoints - oldPoints : 0;
+          const attKey = String(att.id || `${att.user_id || att.npm || att.nim || ''}::${savedEvent.id}`);
+          if (delta !== 0 && !countedAttendanceIds.has(attKey)) {
+            countedAttendanceIds.add(attKey);
+            const userId = att.user_id ? String(att.user_id) : undefined;
+            const npm = normalizeStudentId(att.npm || att.nim || att.member_npm || '');
+            const userKey = npm || userId;
+            if (userKey) {
+              const prev = affectedUsers.get(userKey) || { userId, npm, delta: 0 };
+              prev.userId = prev.userId || userId;
+              prev.npm = prev.npm || npm;
+              prev.delta += delta;
+              affectedUsers.set(userKey, prev);
+            }
+          }
+          if (Number(att.event_points) !== newPoints || att.event_title !== savedEvent.title) {
             changed = true;
             return {
               ...att,
-              event_points: Number(savedEvent.points),
+              event_points: newPoints,
               event_title: savedEvent.title,
             };
           }
@@ -284,11 +294,96 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
       }
     }
 
+    // 5. Sesuaikan total poin evaluasi, override, dan cache leaderboard milik seluruh peserta terdampak
+    // agar kartu evaluasi/rapor anggota tidak tertahan di poin lama (mis. 50 -> 100)
+    if (affectedUsers.size > 0) {
+      const rawOv = localStorage.getItem('simak_evaluations_overrides');
+      const ovMap: Record<string, any> = rawOv ? JSON.parse(rawOv) : {};
+      const rawLb = localStorage.getItem('simak_leaderboard_cache');
+      const lbList: any[] = rawLb ? JSON.parse(rawLb) : [];
+      let ovChanged = false;
+      let lbChanged = false;
+      const updatedEvaluations: any[] = [];
+
+      affectedUsers.forEach(({ userId, npm, delta }) => {
+        const keys = Array.from(new Set([userId, npm].filter(Boolean))) as string[];
+        const existing =
+          keys.map((k) => ovMap[k]).find(Boolean) ||
+          keys.map((k) => {
+            try {
+              const raw = localStorage.getItem(`simak_eval_${k}`);
+              return raw ? JSON.parse(raw) : null;
+            } catch {
+              return null;
+            }
+          }).find(Boolean);
+        if (!existing) return;
+
+        const nextPoints = Math.max(0, Number(existing.total_points || 0) + delta);
+        const nextPredicate = computeEvaluationPredicate(
+          nextPoints,
+          Number(existing.attendance_percentage ?? 0)
+        );
+        const nextEval = {
+          ...existing,
+          total_points: nextPoints,
+          predicate: nextPredicate,
+        };
+
+        keys.forEach((k) => {
+          ovMap[k] = nextEval;
+          try {
+            localStorage.setItem(`simak_eval_${k}`, JSON.stringify(nextEval));
+          } catch {}
+        });
+        ovChanged = true;
+        updatedEvaluations.push(nextEval);
+
+        const idx = lbList.findIndex(
+          (m: any) =>
+            (userId && m.user_id === userId) ||
+            (npm && normalizeStudentId(m.npm || m.nim) === npm)
+        );
+        if (idx >= 0) {
+          lbList[idx] = { ...lbList[idx], ...nextEval };
+          lbChanged = true;
+        }
+      });
+
+      if (ovChanged) {
+        localStorage.setItem('simak_evaluations_overrides', JSON.stringify(ovMap));
+      }
+      if (lbChanged) {
+        lbList.sort((a: any, b: any) => (b.total_points || 0) - (a.total_points || 0));
+        localStorage.setItem('simak_leaderboard_cache', JSON.stringify(lbList));
+      }
+      updatedEvaluations.forEach((ev) => {
+        try {
+          window.dispatchEvent(new CustomEvent('simak_evaluations_sync', { detail: ev }));
+        } catch {}
+      });
+      if (lbChanged) {
+        try {
+          window.dispatchEvent(new CustomEvent('simak_leaderboard_sync', { detail: lbList }));
+        } catch {}
+      }
+    }
+
     window.dispatchEvent(
       new CustomEvent('simak_attendance_sync', {
         detail: { eventId: savedEvent.id, points: savedEvent.points },
       })
     );
+  } catch {}
+
+  // 6. Broadcast ke seluruh tab / halaman React aktif & P2P Mesh Realtime setelah cache & evaluasi tersinkron
+  try {
+    window.dispatchEvent(
+      new CustomEvent('simak_event_sync', {
+        detail: savedEvent,
+      })
+    );
+    broadcastEventMutated(savedEvent);
   } catch {}
 
   return { event: savedEvent, source };

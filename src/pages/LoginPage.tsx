@@ -13,6 +13,7 @@ import {
   KeyRound,
   Sun,
   Moon,
+  MessageCircle,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { sanitizeMemberIdentity } from '../lib/attendanceSync';
@@ -59,12 +60,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState('');
   const [forgotError, setForgotError] = useState('');
+  const [forgotNeedsAdminHelp, setForgotNeedsAdminHelp] = useState(false);
+  const rawAdminWa = String(import.meta.env.VITE_SUPERADMIN_WA || '6281233436196').replace(/\D/g, '');
+  const adminWaNumber = rawAdminWa.startsWith('0') ? '62' + rawAdminWa.slice(1) : rawAdminWa;
 
   // Handler Kirim Email Reset Password
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setForgotError('');
     setForgotSuccess('');
+    setForgotNeedsAdminHelp(false);
 
     if (!forgotInput.trim()) {
       setForgotError('NPM atau Email wajib diisi.');
@@ -129,17 +134,38 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         emailTarget = resolvedEmail;
       }
 
-      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(emailTarget, {
-        redirectTo: window.location.origin,
+      const resetResponse = await fetch('/api/send-reset-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailTarget }),
       });
-
-      if (resetErr) throw resetErr;
+      const resetPayload = await resetResponse.json().catch(() => null);
+      if (!resetResponse.ok) {
+        const resetError: any = new Error(
+          resetPayload?.error || 'Gagal mengirim email reset password.'
+        );
+        resetError.code = resetPayload?.code || `http_${resetResponse.status}`;
+        throw resetError;
+      }
 
       setForgotSuccess(
         `Tautan reset password berhasil dikirim ke ${emailTarget}. Buka email Anda (periksa juga folder Spam), lalu klik tautannya untuk membuat password baru.`
       );
     } catch (err: any) {
-      setForgotError(err.message || 'Gagal mengirim email reset password.');
+      const rawMessage = String(err?.message || '');
+      const rawCode = String(err?.code || '').toLowerCase();
+      const isEmailDeliveryIssue =
+        ['delivery_failed', 'config_error', 'rate_limited', 'link_failed', 'server_error'].includes(rawCode) ||
+        /rate limit|too many requests|failed to fetch|email reset gagal dikirim/i.test(rawMessage);
+
+      if (isEmailDeliveryIssue) {
+        setForgotNeedsAdminHelp(true);
+        setForgotError(
+          'Email reset gagal dikirim lewat layanan Resend. Coba lagi beberapa saat atau hubungi Super Admin untuk bantuan reset PIN.'
+        );
+      } else {
+        setForgotError(rawMessage || 'Gagal mengirim email reset password.');
+      }
     } finally {
       setIsSendingReset(false);
     }
@@ -876,6 +902,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{forgotError}</span>
               </div>
+            )}
+
+            {forgotError && forgotNeedsAdminHelp && (
+              <a
+                href={`https://wa.me/${adminWaNumber}?text=${encodeURIComponent(
+                  `Halo Super Admin SIMAK GENBI, saya lupa PIN/password dan email reset sedang tidak bisa dikirim. Mohon bantuan reset akun saya${forgotInput.trim() ? ` (NPM/Email: ${forgotInput.trim()})` : ''}.`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer flex items-center justify-center gap-1.5 no-underline"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Hubungi Super Admin via WhatsApp
+              </a>
             )}
 
             {forgotSuccess ? (

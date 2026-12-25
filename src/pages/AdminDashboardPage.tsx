@@ -314,9 +314,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onSwitchToMemberView,
 }) => {
   const isKadiv = user.role === 'kadiv';
+  const roleBadgeLabel = isKadiv ? 'KADIV' : 'BPH';
+  const roleSubLabel = isKadiv ? `Kepala Divisi ${user.division}` : 'BPH Komisariat';
   const [activeTab, setActiveTab] = useState<'events' | 'verification' | 'leaderboard' | 'whitelist' | 'mubes-awards'>(
     isKadiv ? 'verification' : 'events'
   );
+
+  useEffect(() => {
+    if (isKadiv && activeTab === 'events') {
+      setActiveTab('verification');
+    }
+  }, [isKadiv, activeTab]);
 
   // Floating Toast Notification State
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' | 'warning' } | null>(null);
@@ -2885,14 +2893,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   // Export LPJ Excel (.xlsx) 4 Sheet persis sesuai Template BPH (KEAKTIFAN, DELEGASI, SELURUH, RANKING)
   const handleExportLPJExcel = async () => {
-    if (evaluations.length === 0) {
+    if (scopedEvaluations.length === 0) {
       showToast('Tidak ada data rekap untuk diekspor.', 'warning');
       return;
     }
     try {
       const { exportLpjExcelWorkbook } = await import('../lib/lpjExport');
       const fileName = exportLpjExcelWorkbook({
-        evaluations,
+        evaluations: scopedEvaluations,
         events,
         periodLabel: selectedSemester || '2026/2027 Ganjil',
       });
@@ -2902,10 +2910,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
-  const filteredEvaluations = evaluations
+  const scopedEvaluations = evaluations
     .filter((ev) => !isSuperAdminAccount(ev))
     .map((ev) => sanitizeMemberIdentity(ev))
-    .filter((ev) => !isKadiv || ev.division === user.division)
+    .filter((ev) => !isKadiv || ev.division === user.division);
+
+  const filteredEvaluations = scopedEvaluations
     .filter((ev) => {
       const studentId = ev.npm || ev.nim || '';
       const matchesSearch =
@@ -2963,8 +2973,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <span className="font-extrabold text-sm sm:text-lg tracking-tight text-blue-600">
                   GENBI
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[9px] sm:text-[10px] tracking-wider border border-blue-200">
-                  BPH
+                <span
+                  className={`px-1.5 py-0.5 rounded-md font-bold text-[9px] sm:text-[10px] tracking-wider border ${
+                    isKadiv
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-blue-50 text-blue-700 border-blue-200'
+                  }`}
+                >
+                  {roleBadgeLabel}
                 </span>
               </div>
               <p className="text-[9px] sm:text-[10px] text-slate-400 font-bold tracking-wider uppercase leading-none hidden xs:block">
@@ -3000,7 +3016,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
             <div className="hidden lg:flex flex-col text-right">
               <span className="text-xs font-bold text-slate-800">{user.fullName}</span>
-              <span className="text-[10px] text-slate-400 font-medium">BPH Komisariat</span>
+              <span className="text-[10px] text-slate-400 font-medium">{roleSubLabel}</span>
             </div>
             <button
               onClick={onLogout}
@@ -3052,10 +3068,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <div>
                 <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block">
-                  Anggota Terdaftar
+                  {isKadiv ? 'Anggota Divisi' : 'Anggota Terdaftar'}
                 </span>
                 <span className="text-2xl sm:text-3xl font-black text-indigo-900 leading-tight">
-                  {evaluations.length}
+                  {scopedEvaluations.length}
                 </span>
               </div>
             </div>
@@ -3222,7 +3238,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>Whitelist SK Anggota ({whitelistMembers.length})</span>
+              <span>{isKadiv ? `Anggota ${user.division}` : 'Whitelist SK Anggota'} ({whitelistMembers.length})</span>
             </button>
 
             {!isKadiv && <button
@@ -3591,26 +3607,38 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <div>
                     <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                       <Users className="w-4 h-4 text-blue-600" />
-                      <span>Rekap Keaktifan Anggota ({evaluations.length})</span>
+                      <span>
+                        Rekap Keaktifan {isKadiv ? `Anggota ${user.division}` : 'Anggota'} ({scopedEvaluations.length})
+                      </span>
                     </h3>
-                    <p className="text-xs text-slate-500">Evaluasi otomatis dari seluruh presensi agenda & proker</p>
+                    <p className="text-xs text-slate-500">
+                      {isKadiv
+                        ? `Evaluasi otomatis anggota divisi ${user.division}`
+                        : 'Evaluasi otomatis dari seluruh presensi agenda & proker'}
+                    </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Filter Divisi */}
                     <div className="flex items-center gap-1">
                       <Filter className="w-3.5 h-3.5 text-slate-400" />
-                      <select
-                        value={selectedDivisionFilter}
-                        onChange={(e) => setSelectedDivisionFilter(e.target.value)}
-                        className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                      >
-                        {ALL_DIVISIONS.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
+                      {isKadiv ? (
+                        <span className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700">
+                          Divisi {user.division}
+                        </span>
+                      ) : (
+                        <select
+                          value={selectedDivisionFilter}
+                          onChange={(e) => setSelectedDivisionFilter(e.target.value)}
+                          className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                        >
+                          {ALL_DIVISIONS.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <div className="relative">
@@ -3636,7 +3664,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
 
                 {/* Tabel Rekap atau Empty State */}
-                {evaluations.length === 0 ? (
+                {scopedEvaluations.length === 0 ? (
                   <div className="p-8 rounded-[24px] border border-dashed border-slate-200 bg-white/70 text-center text-xs text-slate-400">
                     Belum ada anggota terdaftar di sistem SIMAK GENBI.
                   </div>
@@ -3827,11 +3855,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     )}
                   </div>
                   <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight">
-                    Klasemen Poin Keaktifan Anggota &amp; BPH
+                    {isKadiv
+                      ? `Klasemen Poin Keaktifan Divisi ${user.division}`
+                      : 'Klasemen Poin Keaktifan Anggota & BPH'}
                   </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                  {!isKadiv && (
                   <button
                     onClick={handleToggleLeaderboardPublish}
                     disabled={isTogglingPublish}
@@ -3858,6 +3889,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </>
                     )}
                   </button>
+                  )}
                   <button
                     onClick={loadAdminData}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition cursor-pointer shadow-md active:scale-95"
@@ -3869,12 +3901,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* PODIUM SPOTLIGHT TOP 3 ANGGOTA */}
-              {evaluations.length >= 3 && (
+              {scopedEvaluations.length >= 3 && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end pt-2">
                     {/* JUARA 2 (PERAK) - Kiri */}
-                    {evaluations[1] && (() => {
-                      const p1 = sanitizeMemberIdentity(evaluations[1]);
+                    {scopedEvaluations[1] && (() => {
+                      const p1 = sanitizeMemberIdentity(scopedEvaluations[1]);
                       const p1Avatar = resolveAvatarUrl(p1);
                       return (
                         <div className="order-2 md:order-1 p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-md flex flex-col items-center text-center space-y-3 relative overflow-hidden">
@@ -3924,8 +3956,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     })()}
 
                     {/* JUARA 1 (EMAS) - Tengah (Highlight Spotlight) */}
-                    {evaluations[0] && (() => {
-                      const p0 = sanitizeMemberIdentity(evaluations[0]);
+                    {scopedEvaluations[0] && (() => {
+                      const p0 = sanitizeMemberIdentity(scopedEvaluations[0]);
                       const p0Avatar = resolveAvatarUrl(p0);
                       return (
                         <div className="order-1 md:order-2 p-6 rounded-3xl bg-gradient-to-b from-amber-50/80 via-white to-white border-2 border-amber-300 shadow-xl shadow-amber-500/10 flex flex-col items-center text-center space-y-3.5 relative overflow-hidden -translate-y-2">
@@ -3977,8 +4009,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     })()}
 
                     {/* JUARA 3 (PERUNGGU) - Kanan */}
-                    {evaluations[2] && (() => {
-                      const p2 = sanitizeMemberIdentity(evaluations[2]);
+                    {scopedEvaluations[2] && (() => {
+                      const p2 = sanitizeMemberIdentity(scopedEvaluations[2]);
                       const p2Avatar = resolveAvatarUrl(p2);
                       return (
                         <div className="order-3 p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-md flex flex-col items-center text-center space-y-3 relative overflow-hidden">
@@ -4045,17 +4077,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   <Filter className="w-4 h-4 text-slate-400" />
-                  <select
-                    value={selectedDivisionFilter}
-                    onChange={(e) => setSelectedDivisionFilter(e.target.value)}
-                    className="flex-1 sm:flex-initial px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
-                  >
-                    {ALL_DIVISIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {d === 'Semua' ? 'Semua Divisi' : d}
-                      </option>
-                    ))}
-                  </select>
+                  {isKadiv ? (
+                    <span className="flex-1 sm:flex-initial px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-bold">
+                      Divisi {user.division}
+                    </span>
+                  ) : (
+                    <select
+                      value={selectedDivisionFilter}
+                      onChange={(e) => setSelectedDivisionFilter(e.target.value)}
+                      className="flex-1 sm:flex-initial px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
+                    >
+                      {ALL_DIVISIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {d === 'Semua' ? 'Semua Divisi' : d}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 
@@ -4078,7 +4116,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <tbody className="divide-y divide-slate-100 font-medium">
                       {filteredEvaluations.map((rawEv) => {
                         const ev = sanitizeMemberIdentity(rawEv);
-                        const rank = evaluationRank(ev.total_points, evaluations);
+                        const rank = evaluationRank(ev.total_points, scopedEvaluations);
                         const isTop1 = rank === 1;
                         const isTop2 = rank === 2;
                         const isTop3 = rank === 3;

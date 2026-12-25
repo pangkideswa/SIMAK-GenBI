@@ -165,10 +165,15 @@ export function App() {
           return prev;
         }
         if (detail.npm === myNpm || detail.nim === myNpm) {
+          const nextRole =
+            detail.role === 'admin' || detail.role === 'kadiv' || detail.role === 'member'
+              ? detail.role
+              : prev.role;
           const updated: UserSession = {
             ...prev,
             fullName: detail.full_name || detail.fullName || prev.fullName,
             division: detail.division || prev.division,
+            role: prev.role === 'superadmin' ? prev.role : nextRole,
           };
           localStorage.setItem('simak_user_session', JSON.stringify(updated));
           return updated;
@@ -375,8 +380,6 @@ export function App() {
             onSwitchToMemberView={() => setAdminViewMode('member')}
           />
         )
-      ) : user.role === 'kadiv' ? (
-        <AdminDashboardPage user={user} onLogout={handleLogout} />
       ) : (
         <DashboardPage user={user} onLogout={handleLogout} />
       )}

@@ -52,9 +52,9 @@ let awardsStateMemory: any = {
       id: "anggota-paling-aktif",
       categoryTitle: "Anggota Paling Aktif",
       categorySubtitle: "Akumulasi skor poin kehadiran dan keaktifan tertinggi di sistem",
-      winnerName: "Ahmad Fauzi",
-      winnerDivision: "BPH",
-      notes: "Raihan poin keaktifan tertinggi sepanjang periode berjalan"
+      winnerName: "Nadia Putri",
+      winnerDivision: "Pengabdian Masyarakat",
+      notes: "Perolehan poin keaktifan tertinggi dengan tingkat kehadiran 100%"
     },
     "best-division": {
       id: "best-division",

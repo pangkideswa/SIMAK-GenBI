@@ -40,6 +40,8 @@ import {
   RotateCw,
   Trash2,
   Lock,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -323,7 +325,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     })(),
   });
 
-  const [events, setEvents] = useState<EventType[]>(DEFAULT_SAMPLE_EVENTS);
+  const [events, setEvents] = useState<EventType[]>(
+    [...DEFAULT_SAMPLE_EVENTS].sort(
+      (a, b) => new Date(b.event_date || 0).getTime() - new Date(a.event_date || 0).getTime()
+    )
+  );
   const [attendances, setAttendances] = useState<AttendanceRecord[]>(() => {
     try {
       const saved = localStorage.getItem('simak_attendances_' + user.id);
@@ -373,6 +379,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Active Tab & Filter Leaderboard
   const [activeTab, setActiveTab] = useState<'events' | 'history' | 'leaderboard' | 'mubes-awards' | 'tiers'>('events');
+  const [agendaPage, setAgendaPage] = useState(1);
+  const totalAgendaPages = Math.max(1, Math.ceil(events.length / 5));
+  const safeAgendaPage = Math.min(agendaPage, totalAgendaPages);
+  const paginatedEvents = events.slice(
+    (safeAgendaPage - 1) * 5,
+    safeAgendaPage * 5
+  );
+  const [historyPage, setHistoryPage] = useState(1);
+  const sortedAttendances = [...attendances].sort(
+    (a, b) => new Date(b.scanned_at).getTime() - new Date(a.scanned_at).getTime()
+  );
+  const totalHistoryPages = Math.max(1, Math.ceil(sortedAttendances.length / 5));
+  const safeHistoryPage = Math.min(historyPage, totalHistoryPages);
+  const paginatedAttendances = sortedAttendances.slice(
+    (safeHistoryPage - 1) * 5,
+    safeHistoryPage * 5
+  );
   const [selectedLeaderboardDivision, setSelectedLeaderboardDivision] = useState<string>('Semua');
   const [leaderboardSortOrder, setLeaderboardSortOrder] = useState<'highest' | 'lowest'>('highest');
   const [awardsState, setAwardsState] = useState(() => getMubesAwardsState());
@@ -381,6 +404,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [leaderboardPublish, setLeaderboardPublish] = useState<LeaderboardPublishState>(() =>
     getLeaderboardPublishState()
   );
+
+  useEffect(() => {
+    if (agendaPage > totalAgendaPages) setAgendaPage(totalAgendaPages);
+  }, [agendaPage, totalAgendaPages]);
+
+  useEffect(() => {
+    setAgendaPage(1);
+  }, [events.length]);
+
+  useEffect(() => {
+    if (historyPage > totalHistoryPages) setHistoryPage(totalHistoryPages);
+  }, [historyPage, totalHistoryPages]);
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [attendances.length]);
 
   useEffect(() => {
     const handleSyncPeriod = () => {
@@ -919,14 +958,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const finalPhone = p?.phone || localExtra?.phone || null;
       const finalProdi = p?.study_program || localExtra?.study_program || null;
       const finalBio = p?.bio || localExtra?.bio || null;
-      let finalFullName = ov?.full_name || p?.full_name || localExtra?.full_name || user.fullName;
+      let finalFullName = p?.full_name || ov?.full_name || localExtra?.full_name || user.fullName;
       let finalAvatar = effectiveAvatar;
       const seedMatch = DEFAULT_ROSTER_60.find((m) => m.npm === cleanId);
-      const finalDivision = ov?.division || p?.division || seedMatch?.division || user.division;
-      const finalRole = ov?.role || p?.role || seedMatch?.role || user.role;
+      const finalDivision = p?.division || ov?.division || seedMatch?.division || user.division;
+      const finalRole = p?.role || ov?.role || seedMatch?.role || user.role;
       const finalJabatan =
-        ov?.jabatan ||
         p?.jabatan ||
+        ov?.jabatan ||
         seedMatch?.jabatan ||
         resolveUserJabatan({ role: finalRole, division: finalDivision });
 
@@ -1241,7 +1280,46 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         })
       );
 
-      const activeEvList = events.length > 0 ? events : DEFAULT_SAMPLE_EVENTS;
+      let eventOverridesForLb: Record<string, any> = {};
+      try {
+        const rawEvOv = localStorage.getItem('simak_events_overrides');
+        if (rawEvOv) eventOverridesForLb = JSON.parse(rawEvOv);
+      } catch {}
+      const eventPool = new Map<string, EventType>();
+      const poolByTitle = new Map<string, string>();
+      const addEventToPool = (ev: any, overwrite = true) => {
+        if (!ev?.id) return;
+        const titleKey = String(ev.title || '').trim().toLowerCase();
+        if (eventPool.has(ev.id)) {
+          if (overwrite) eventPool.set(ev.id, { ...(eventPool.get(ev.id) as any), ...ev });
+          return;
+        }
+        if (titleKey && poolByTitle.has(titleKey)) {
+          const existingId = poolByTitle.get(titleKey)!;
+          if (overwrite) eventPool.set(existingId, { ...(eventPool.get(existingId) as any), ...ev, id: existingId });
+          return;
+        }
+        eventPool.set(ev.id, ev);
+        if (titleKey) poolByTitle.set(titleKey, ev.id);
+      };
+      for (const ev of DEFAULT_SAMPLE_EVENTS) addEventToPool(ev, false);
+      for (const ev of events) addEventToPool(ev, true);
+      for (const ev of Object.values(eventOverridesForLb) as any[]) addEventToPool(ev, true);
+      try {
+        const { data: latestDbEvents } = await supabase
+          .from('events')
+          .select('id, title, category, event_date, points, is_active, qr_token, require_location, location_name, target_lat, target_lng, radius_meters');
+        if (Array.isArray(latestDbEvents)) {
+          for (const ev of latestDbEvents as any[]) addEventToPool(ev, true);
+        }
+      } catch {}
+      const activeEvList = filterDeletedEvents(
+        Array.from(eventPool.values()).filter((ev: any) => {
+          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
+          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
+          return true;
+        })
+      );
       const eventMap = new Map(activeEvList.map((ev) => [ev.id, ev]));
       const eventByTitleMap = new Map(
         activeEvList.map((ev) => [ev.title.trim().toLowerCase(), ev])
@@ -1356,6 +1434,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         setEvaluation(myFreshEval);
         try {
           localStorage.setItem('simak_eval_' + user.id, JSON.stringify(myFreshEval));
+          if (cleanMyNpm && cleanMyNpm !== user.id) {
+            localStorage.setItem('simak_eval_' + cleanMyNpm, JSON.stringify(myFreshEval));
+          }
+          // Samakan cache override agar tidak menahan poin lama saat event diedit/direkonsiliasi
+          const rawOv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
+          const ovMap: Record<string, any> = rawOv ? JSON.parse(rawOv) : {};
+          const existingOv = ovMap[cleanMyNpm] || ovMap[user.id];
+          if (!existingOv?.updated_at) {
+            const freshOverride = { ...myFreshEval };
+            delete (freshOverride as any).updated_at;
+            if (cleanMyNpm) ovMap[cleanMyNpm] = freshOverride;
+            ovMap[user.id] = freshOverride;
+            localStorage.setItem(EVALUATIONS_OVERRIDES_KEY, JSON.stringify(ovMap));
+          }
         } catch {}
       }
     } catch {
@@ -1429,14 +1521,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         };
 
         if (localOverride) {
-          loadedEval = {
-            ...loadedEval,
-            total_points: localOverride.total_points ?? loadedEval.total_points,
-            total_hadir: localOverride.total_hadir ?? loadedEval.total_hadir,
-            attendance_percentage:
-              localOverride.attendance_percentage ?? loadedEval.attendance_percentage,
-            predicate: localOverride.predicate || loadedEval.predicate,
-          };
+          const isManualOverride = Boolean(localOverride.updated_at);
+          const cloudHasNoPoints =
+            Number(ev.total_points ?? 0) === 0 && Number(localOverride.total_points ?? 0) > 0;
+          if (isManualOverride || cloudHasNoPoints) {
+            loadedEval = {
+              ...loadedEval,
+              total_points: localOverride.total_points ?? loadedEval.total_points,
+              total_hadir: localOverride.total_hadir ?? loadedEval.total_hadir,
+              attendance_percentage:
+                localOverride.attendance_percentage ?? loadedEval.attendance_percentage,
+              predicate: localOverride.predicate || loadedEval.predicate,
+            };
+          }
         }
 
         const safeEval = sanitizeMemberIdentity(loadedEval);
@@ -1472,7 +1569,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const { data: eventData } = await supabase
         .from('events')
         .select('*')
-        .order('event_date', { ascending: true });
+        .order('event_date', { ascending: false });
 
       const cloudEvents = await fetchEventsCloud();
 
@@ -1525,7 +1622,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           normalizedList.push(bphEv);
         }
       }
-      const activeEvents = filterDeletedEvents(normalizedList as EventType[]);
+      const activeEvents = filterDeletedEvents(normalizedList as EventType[]).sort(
+        (a: any, b: any) => new Date(b.event_date || 0).getTime() - new Date(a.event_date || 0).getTime()
+      );
       setEvents(activeEvents);
       // Cek dan jadwalkan pengingat otomatis jika ada agenda dalam 24 jam ke depan
       checkUpcomingAgendaReminders(activeEvents);
@@ -1579,7 +1678,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           normalizedList.push(bphEv);
         }
       }
-      const activeEvents = filterDeletedEvents(normalizedList as EventType[]);
+      const activeEvents = filterDeletedEvents(normalizedList as EventType[]).sort(
+        (a: any, b: any) => new Date(b.event_date || 0).getTime() - new Date(a.event_date || 0).getTime()
+      );
       setEvents(activeEvents);
     }
   };
@@ -1804,6 +1905,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const synced = e?.detail;
       if (!synced?.id) return;
       setEvents((prev) => [synced, ...prev.filter((ev) => ev.id !== synced.id)]);
+      fetchAttendances();
+      fetchEvaluation();
+      fetchLeaderboard();
     };
 
     const handleEventDeleted = (e: any) => {
@@ -3622,7 +3726,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
                   <button
-                    onClick={() => setActiveTab('events')}
+                    onClick={() => {
+                      setActiveTab('events');
+                      setAgendaPage(1);
+                    }}
                     className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
                       activeTab === 'events'
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
@@ -3633,7 +3740,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setActiveTab('history')}
+                    onClick={() => {
+                      setActiveTab('history');
+                      setHistoryPage(1);
+                    }}
                     className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
                       activeTab === 'history'
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
@@ -3704,7 +3814,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {events.map((agenda) => {
+                        {paginatedEvents.map((agenda) => {
                           const badgeColor =
                             agenda.category === 'Wajib'
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -3815,6 +3925,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         })}
                       </div>
                     )}
+                    {totalAgendaPages > 1 && (
+                      <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80">
+                        <button
+                          type="button"
+                          onClick={() => setAgendaPage((p) => Math.max(1, p - 1))}
+                          disabled={safeAgendaPage <= 1}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          Sebelumnya
+                        </button>
+                        <span className="text-[11px] font-bold text-slate-500">
+                          Halaman {safeAgendaPage} dari {totalAgendaPages}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAgendaPage((p) => Math.min(totalAgendaPages, p + 1))}
+                          disabled={safeAgendaPage >= totalAgendaPages}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Berikutnya
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -3833,7 +3968,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-2.5">
-                        {attendances.map((att) => {
+                        {paginatedAttendances.map((att) => {
                           const isHadir = att.status === 'hadir';
                           const isIzin = att.status === 'izin';
                           const isSakit = att.status === 'sakit';
@@ -3930,6 +4065,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+                    {totalHistoryPages > 1 && (
+                      <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80">
+                        <button
+                          type="button"
+                          onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                          disabled={safeHistoryPage <= 1}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          Sebelumnya
+                        </button>
+                        <span className="text-[11px] font-bold text-slate-500">
+                          Halaman {safeHistoryPage} dari {totalHistoryPages}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
+                          disabled={safeHistoryPage >= totalHistoryPages}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Berikutnya
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     )}
                   </div>
@@ -4476,13 +4636,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             label: 'Agenda',
             icon: CalendarDays,
             badge: events.filter((event) => event.is_active).length,
-            onSelect: () => setActiveTab('events'),
+            onSelect: () => {
+              setActiveTab('events');
+              setAgendaPage(1);
+            },
           },
           {
             id: 'history',
             label: 'Riwayat',
             icon: Clock,
-            onSelect: () => setActiveTab('history'),
+            onSelect: () => {
+              setActiveTab('history');
+              setHistoryPage(1);
+            },
           },
           {
             id: 'attendance',
@@ -4956,6 +5122,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <option value="Sakit dengan Surat Keterangan Dokter">Sakit (Surat Dokter / Medis)</option>
                     <option value="Jadwal Kuliah / Praktikum Wajib Bentrok">Tugas Kuliah / Praktikum Wajib Kampus</option>
                     <option value="Keperluan Keluarga Mendesak">Keperluan Keluarga Mendesak</option>
+                    <option value="Keperluan Kerjaan">Keperluan Kerjaan</option>
                     <option value="Tugas Institusi / Delegasi Kampus">Tugas Khusus Rektorat / Fakultas</option>
                   </select>
                 </div>

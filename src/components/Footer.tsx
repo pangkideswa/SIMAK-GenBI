@@ -21,20 +21,8 @@ export const Footer: React.FC<FooterProps> = ({ className = '', showInstitution 
               GENBI KOMISARIAT UNIVERSITAS MAJALENGKA
             </p>
           )}
-          <p className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5">
-            <span>&copy; 2026 SIMAK GenBI V1.0 &mdash; Hak Cipta Dilindungi</span>
-            <span className="hidden sm:inline">&bull;</span>
-            <span>
-              Created by{' '}
-              <a
-                href="https://github.com/pangkideswa"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-blue-500 hover:text-blue-400 hover:underline transition-colors"
-              >
-                PD-Dev
-              </a>
-            </span>
+          <p>
+            &copy; 2026 SIMAK GenBI V1.0 &mdash; Hak Cipta Dilindungi
           </p>
         </div>
       </footer>

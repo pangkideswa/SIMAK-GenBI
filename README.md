@@ -7,6 +7,7 @@ Platform **Progressive Web App (PWA)** terpadu untuk manajemen presensi, keaktif
 ## Fitur Utama
 
 ### 1. Multi-Peran (Anggota, Kepala Divisi, BPH, & Super Admin)
+
 - **Anggota & Kepala Divisi (`DashboardPage`)**:
   - **Smart ID Card Digital**: Kartu anggota bolak-balik lengkap dengan QR Code presensi resmi, jabatan/divisi, program studi, serta ekspor gambar PNG resolusi tinggi.
   - **Presensi QR & Token**: Pemindai kamera QR 1:1 anti-multiscan, unggah gambar QR, dan input token manual dengan validasi lokasi GPS opsional (geofencing).
@@ -23,6 +24,7 @@ Platform **Progressive Web App (PWA)** terpadu untuk manajemen presensi, keaktif
   - Manajemen seluruh pengguna, Master Jabatan & Master Divisi, Periode Kepengurusan, pengaturan bobot poin presensi (tersinkron ke cloud), **Pratinjau Antarmuka Peran**, kesehatan sistem, log audit, dan manajemen Reward Mubes.
 
 ### 2. Sinkronisasi Cloud & Offline-First
+
 - **Supabase**: Sinkronisasi real-time lintas perangkat untuk `profiles`, `authorized_members`, `events`, `attendances`, dan view `member_evaluations`.
 - **Google Apps Script + Google Drive**: Pemisahan otomatis ke subfolder **`Dokumentasi Delegasi`** (`DELEGASI_*.jpg`) dan **`Surat Izin & Validasi`** (`IZIN_*.*`).
 - **PWA & Antrean Offline**: Dukungan instalasi aplikasi (Android/iOS/Desktop), notifikasi web, dan antrean presensi offline otomatis saat koneksi terputus.
@@ -63,6 +65,7 @@ SIMAK-GenBI/
 ## Instalasi & Menjalankan Secara Lokal
 
 1. **Clone repository & pasang dependensi**
+
    ```bash
    git clone https://github.com/pangkideswa/SIMAK-GenBI.git
    cd SIMAK-GenBI
@@ -71,6 +74,7 @@ SIMAK-GenBI/
 
 2. **Siapkan Environment Variables**
    Salin `.env.example` menjadi `.env`, lalu isi kredensial Anda:
+
    ```env
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-key
@@ -80,6 +84,7 @@ SIMAK-GenBI/
 
 3. **Siapkan Database Supabase**
    Jalankan skema di [`supabase/schema.sql`](supabase/schema.sql) melalui **Supabase SQL Editor**, serta pastikan kolom berikut tersedia bila memakai tabel lama:
+
    ```sql
    ALTER TABLE public.authorized_members ADD COLUMN IF NOT EXISTS jabatan text;
    ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS jabatan text;
@@ -87,7 +92,7 @@ SIMAK-GenBI/
    ```
 
 4. **Siapkan Google Drive Uploader (Opsional untuk Penyimpanan Drive)**
-   Deploy isi [`google-apps-script/Code.gs`](google-apps-script/Code.gs) sebagai **Web App** (*Execute as: Me*, *Who has access: Anyone*), lalu masukkan URL deployment-nya ke `VITE_GDRIVE_UPLOAD_URL`.
+   Deploy isi [`google-apps-script/Code.gs`](google-apps-script/Code.gs) sebagai **Web App** (_Execute as: Me_, _Who has access: Anyone_), lalu masukkan URL deployment-nya ke `VITE_GDRIVE_UPLOAD_URL`.
 
 5. **Jalankan Server Pengembangan / Build Produksi**
    ```bash
