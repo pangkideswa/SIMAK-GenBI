@@ -3,6 +3,7 @@ import { X, Printer, ShieldCheck, Award, CheckCircle2 } from 'lucide-react';
 import { formatDateLongIndo } from '../lib/dateUtils';
 import { DEFAULT_ROSTER_60 } from '../lib/defaultRoster';
 import { normalizeStudentId } from '../lib/memberSync';
+import { getPointSettings } from '../lib/pointSettings';
 import type { MemberEvaluation } from '../types/database';
 
 interface MemberReportModalProps {
@@ -15,6 +16,8 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
   onClose,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
+  const pointSettings = getPointSettings();
+  const izinSakitPoints = pointSettings.izinSakitPoints ?? 30;
 
   const handlePrint = () => {
     window.print();
@@ -185,10 +188,10 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
               <table className="w-full min-w-[520px] sm:min-w-0 text-xs text-left">
                 <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-2.5 text-center">Hadir (+100)</th>
-                    <th className="py-2.5 px-2.5 text-center">Izin (+30)</th>
-                    <th className="py-2.5 px-2.5 text-center">Sakit (+30)</th>
-                    <th className="py-2.5 px-2.5 text-center">Delegasi (+100)</th>
+                    <th className="py-2.5 px-2.5 text-center">Hadir (+{pointSettings.defaultEventPoints})</th>
+                    <th className="py-2.5 px-2.5 text-center">Izin (+{izinSakitPoints})</th>
+                    <th className="py-2.5 px-2.5 text-center">Sakit (+{izinSakitPoints})</th>
+                    <th className="py-2.5 px-2.5 text-center">Delegasi (+{pointSettings.delegasiPoints})</th>
                     <th className="py-2.5 px-2.5 text-center">Keaktifan (+100)</th>
                     <th className="py-2.5 px-3 text-right">Total Poin</th>
                   </tr>

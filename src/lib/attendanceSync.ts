@@ -585,6 +585,15 @@ export function sanitizeMemberIdentity<T extends Record<string, any>>(member: T)
     clone.memberFullName = 'Pangki Deswa Rayhandi';
   }
 
+  // Koreksi identitas 2405101011 yang sempat tercampur dengan nama anggota lain di cache/database lama
+  if (rawNpm.includes('2405101011') && !rawName.toLowerCase().includes('anisa')) {
+    clone.full_name = 'Anisa Nurul Hidayah';
+    clone.fullName = 'Anisa Nurul Hidayah';
+    clone.name = 'Anisa Nurul Hidayah';
+    clone.member_name = 'Anisa Nurul Hidayah';
+    clone.memberFullName = 'Anisa Nurul Hidayah';
+  }
+
   return clone as T;
 }
 
@@ -924,6 +933,314 @@ export async function approveAttendanceSync(
       })
     );
   } catch {}
+}
+
+export interface DirectIzinInput {
+  eventId: string;
+  eventTitle: string;
+  eventPoints: number;
+  eventCategory?: string;
+  eventDate?: string;
+  agendaCount: number;
+  targetUserId: string;
+  targetNpm: string;
+  targetFullName: string;
+  targetDivision?: string;
+  targetRole?: string;
+  status: 'izin' | 'sakit';
+  note: string;
+  grantedByName: string;
+}
+
+export interface DirectIzinRecord {
+  id: string;
+  event_id: string;
+  user_id: string;
+  status: 'izin' | 'sakit';
+  verified: boolean;
+  scanned_at: string;
+  full_name: string;
+  npm: string;
+  nim: string;
+  division: string;
+  role: string;
+  event_title: string;
+  event_points: number;
+  event_category: string;
+  event_date: string;
+  proof_url: string;
+  note: string;
+  granted_by: string;
+}
+
+/**
+ * Catat Dispensasi Izin / Sakit Langsung oleh BPH (tanpa pengajuan mandiri anggota)
+ * Langsung terverifikasi & tersinkron ke Supabase, cache lokal, evaluasi, leaderboard, dan perangkat anggota.
+ */
+export async function recordBphDirectIzin(input: DirectIzinInput): Promise<DirectIzinRecord> {
+  const cleanNpm = normalizeStudentId(input.targetNpm);
+  const cleanNote = input.note.trim();
+  if (!input.eventId) throw new Error('Agenda kegiatan tidak valid.');
+  if (!input.targetUserId) throw new Error('Anggota yang akan diizinkan tidak valid.');
+  if (cleanNote.length < 5) {
+    throw new Error('Keterangan alasan izin wajib diisi secara jelas (minimal 5 karakter).');
+  }
+
+  const nowIso = new Date().toISOString();
+  const izinPts = getPointSettings().izinSakitPoints ?? 30;
+  const officialNote = `Dispensasi BPH: ${cleanNote} (dicatat oleh ${input.grantedByName})`;
+
+  // 1. Cegah duplikasi presensi/izin pada agenda yang sama (cache lokal)
+  try {
+    const rawAll = localStorage.getItem(ALL_ATTENDANCES_KEY);
+    const allList: any[] = rawAll ? JSON.parse(rawAll) : [];
+    const rawDel = localStorage.getItem('simak_deleted_attendances');
+    const deletedSet = new Set<string>(rawDel ? JSON.parse(rawDel) : []);
+    const localExisting = allList.find(
+      (a) =>
+        !deletedSet.has(a.id) &&
+        a.event_id === input.eventId &&
+        (a.user_id === input.targetUserId ||
+          (cleanNpm && normalizeStudentId(a.npm || a.nim) === cleanNpm))
+    );
+    if (localExisting) {
+      const pendingHint =
+        localExisting.verified === false
+          ? ' Gunakan tombol Setujui Izin pada daftar verifikasi.'
+          : '';
+      throw new Error(
+        `Anggota ini sudah memiliki catatan ${localExisting.status} pada agenda tersebut.${pendingHint}`
+      );
+    }
+  } catch (err: any) {
+    if (String(err?.message || '').startsWith('Anggota ini sudah memiliki')) throw err;
+  }
+
+  // 2. Cegah duplikasi di Supabase & simpan catatan terverifikasi
+  let cloudId: string | null = null;
+  try {
+    const { data: existingRemote, error: checkError } = await (supabase.from('attendances') as any)
+      .select('id, status, verified')
+      .eq('event_id', input.eventId)
+      .eq('user_id', input.targetUserId)
+      .maybeSingle();
+
+    if (!checkError && existingRemote) {
+      const pendingHint =
+        existingRemote.verified === false
+          ? ' Gunakan tombol Setujui Izin pada daftar verifikasi.'
+          : '';
+      throw new Error(
+        `Anggota ini sudah memiliki catatan ${existingRemote.status} pada agenda tersebut.${pendingHint}`
+      );
+    }
+  } catch (err: any) {
+    if (String(err?.message || '').startsWith('Anggota ini sudah memiliki')) throw err;
+  }
+
+  try {
+    const { data: inserted, error: insertError } = await (supabase.from('attendances') as any)
+      .insert({
+        event_id: input.eventId,
+        user_id: input.targetUserId,
+        status: input.status,
+        proof_url: officialNote,
+        verified: true,
+        scanned_at: nowIso,
+      })
+      .select('id')
+      .maybeSingle();
+
+    if (insertError) {
+      if (insertError.code === '23505') {
+        throw new Error('Anggota ini sudah memiliki catatan presensi pada agenda tersebut.');
+      }
+      console.warn('Database Supabase direct izin notice:', insertError.message);
+    } else if (inserted?.id) {
+      cloudId = inserted.id;
+    }
+  } catch (err: any) {
+    if (String(err?.message || '').includes('sudah memiliki catatan presensi')) throw err;
+    console.warn('Database Supabase direct izin notice (mode lokal):', err?.message);
+  }
+
+  const recordId =
+    cloudId || `bph-${input.status}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  clearAttendanceTombstone(recordId, input.eventId, input.targetUserId, cleanNpm);
+
+  const record: DirectIzinRecord = {
+    id: recordId,
+    event_id: input.eventId,
+    user_id: input.targetUserId,
+    status: input.status,
+    verified: true,
+    scanned_at: nowIso,
+    full_name: input.targetFullName || 'Anggota GenBI',
+    npm: cleanNpm,
+    nim: cleanNpm,
+    division: input.targetDivision || 'Publikasi dan Sosialisasi',
+    role: input.targetRole || 'member',
+    event_title: input.eventTitle,
+    event_points: izinPts,
+    event_category: input.eventCategory || 'Proker',
+    event_date: input.eventDate || nowIso,
+    proof_url: officialNote,
+    note: cleanNote,
+    granted_by: input.grantedByName,
+  };
+
+  // 3. Simpan ke cache global peserta
+  try {
+    const rawAll = localStorage.getItem(ALL_ATTENDANCES_KEY);
+    const allList: any[] = rawAll ? JSON.parse(rawAll) : [];
+    const filteredAll = allList.filter(
+      (a) =>
+        !(
+          a.event_id === input.eventId &&
+          (a.user_id === input.targetUserId ||
+            (cleanNpm && normalizeStudentId(a.npm || a.nim) === cleanNpm))
+        )
+    );
+    filteredAll.unshift(record);
+    localStorage.setItem(ALL_ATTENDANCES_KEY, JSON.stringify(filteredAll));
+  } catch (e) {
+    console.warn('Gagal menyimpan direct izin global:', e);
+  }
+
+  // 4. Simpan ke riwayat personal kartu anggota
+  try {
+    const personalRecord = {
+      id: record.id,
+      event_id: record.event_id,
+      status: record.status,
+      proof_url: record.proof_url,
+      verified: true,
+      scanned_at: record.scanned_at,
+      event_title: record.event_title,
+      event_points: record.event_points,
+      event_category: record.event_category,
+      event_date: record.event_date,
+    };
+    const userKeys = [`simak_attendances_${input.targetUserId}`];
+    if (cleanNpm && cleanNpm !== input.targetUserId) {
+      userKeys.push(`simak_attendances_${cleanNpm}`);
+    }
+    for (const key of userKeys) {
+      const rawUserAtt = localStorage.getItem(key);
+      const list: any[] = rawUserAtt ? JSON.parse(rawUserAtt) : [];
+      const filtered = list.filter((a: any) => a.event_id !== input.eventId);
+      filtered.unshift(personalRecord);
+      localStorage.setItem(key, JSON.stringify(filtered));
+    }
+  } catch (e) {
+    console.warn('Gagal menyimpan riwayat direct izin personal:', e);
+  }
+
+  // 5. Perbarui evaluasi anggota
+  let updatedEval: MemberEvaluation | null = null;
+  try {
+    let currentEval: any = null;
+    const rawPersonalEval = localStorage.getItem(`simak_eval_${input.targetUserId}`);
+    if (rawPersonalEval) {
+      currentEval = JSON.parse(rawPersonalEval);
+    } else {
+      const rawOv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
+      if (rawOv) {
+        const ovMap = JSON.parse(rawOv);
+        currentEval = ovMap[cleanNpm] || ovMap[input.targetUserId] || null;
+      }
+    }
+
+    const prevPoints = Number(currentEval?.total_points ?? 0);
+    const prevHadir = Number(currentEval?.total_hadir ?? 0);
+    const prevIzin = Number(currentEval?.total_izin ?? 0);
+    const prevSakit = Number(currentEval?.total_sakit ?? 0);
+    const prevAlfa = Number(currentEval?.total_alfa ?? 0);
+    const nextPoints = Math.max(0, prevPoints + izinPts);
+    const attendancePercentage = Math.min(
+      100,
+      Math.round((prevHadir / Math.max(1, input.agendaCount || 1)) * 100)
+    );
+
+    updatedEval = {
+      user_id: input.targetUserId,
+      npm: cleanNpm,
+      nim: cleanNpm,
+      email: currentEval?.email || null,
+      full_name: input.targetFullName || currentEval?.full_name || 'Anggota GenBI',
+      division: (input.targetDivision as Division) || 'Publikasi dan Sosialisasi',
+      role: (input.targetRole as Role) || 'member',
+      avatar_url: currentEval?.avatar_url || null,
+      total_points: nextPoints,
+      total_hadir: prevHadir,
+      total_izin: prevIzin + (input.status === 'izin' ? 1 : 0),
+      total_sakit: prevSakit + (input.status === 'sakit' ? 1 : 0),
+      total_alfa: prevAlfa,
+      attendance_percentage: attendancePercentage,
+      predicate: computeEvaluationPredicate(nextPoints, attendancePercentage),
+    };
+
+    localStorage.setItem(`simak_eval_${input.targetUserId}`, JSON.stringify(updatedEval));
+    if (cleanNpm && cleanNpm !== input.targetUserId) {
+      localStorage.setItem(`simak_eval_${cleanNpm}`, JSON.stringify(updatedEval));
+    }
+
+    let overrides: Record<string, any> = {};
+    const rawOv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
+    if (rawOv) {
+      try {
+        overrides = JSON.parse(rawOv);
+      } catch {}
+    }
+    overrides[input.targetUserId] = updatedEval;
+    if (cleanNpm) overrides[cleanNpm] = updatedEval;
+    localStorage.setItem(EVALUATIONS_OVERRIDES_KEY, JSON.stringify(overrides));
+    saveEvaluationCloud(updatedEval).catch(() => {});
+  } catch (e) {
+    console.warn('Gagal mengupdate evaluasi direct izin:', e);
+  }
+
+  // 6. Perbarui cache leaderboard
+  try {
+    const rawLb = localStorage.getItem(LEADERBOARD_CACHE_KEY);
+    const lbList: MemberEvaluation[] = rawLb ? JSON.parse(rawLb) : [];
+    if (updatedEval) {
+      const idx = lbList.findIndex(
+        (m) =>
+          m.user_id === input.targetUserId ||
+          (cleanNpm && normalizeStudentId(m.npm || m.nim) === cleanNpm)
+      );
+      if (idx >= 0) {
+        lbList[idx] = {
+          ...lbList[idx],
+          total_points: updatedEval.total_points,
+          total_hadir: updatedEval.total_hadir,
+          total_izin: updatedEval.total_izin,
+          total_sakit: updatedEval.total_sakit,
+          attendance_percentage: updatedEval.attendance_percentage,
+          predicate: updatedEval.predicate,
+        };
+      } else {
+        lbList.push(updatedEval);
+      }
+      lbList.sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
+      localStorage.setItem(LEADERBOARD_CACHE_KEY, JSON.stringify(lbList));
+    }
+  } catch (e) {
+    console.warn('Gagal mengupdate leaderboard direct izin:', e);
+  }
+
+  // 7. Siarkan perubahan realtime ke seluruh perangkat
+  try {
+    window.dispatchEvent(new CustomEvent('simak_attendance_submitted', { detail: record }));
+    window.dispatchEvent(new CustomEvent('simak_attendance_sync', { detail: record }));
+    if (updatedEval) {
+      window.dispatchEvent(new CustomEvent('simak_evaluations_sync', { detail: updatedEval }));
+    }
+    broadcastAttendanceRecorded(record, updatedEval).catch(() => {});
+  } catch {}
+
+  return record;
 }
 
 // Catat Penilaian Keaktifan Tambahan oleh BPH (Grup WA, Kontribusi Panitia, Inisiatif, dll.)

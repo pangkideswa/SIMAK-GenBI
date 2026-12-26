@@ -22,7 +22,7 @@ export const Footer: React.FC<FooterProps> = ({ className = '', showInstitution 
             </p>
           )}
           <p>
-            &copy; 2026 SIMAK GenBI V1.0 &mdash; Hak Cipta Dilindungi
+            &copy; 2026 SIMAK GenBI V1.0 &mdash; All Rights Reserved
           </p>
         </div>
       </footer>

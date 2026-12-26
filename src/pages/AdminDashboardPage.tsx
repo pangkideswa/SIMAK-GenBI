@@ -45,10 +45,14 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60, DEFAULT_SEEDED_ATTENDANCES_60, DEFAULT_EVALUATIONS_60, computeEvaluationPredicate } from '../lib/defaultRoster';
-import { evaluationRank } from '../lib/evaluationRules';
+import { compareEvaluationRanking, evaluationRank } from '../lib/evaluationRules';
 import { syncMemberUpdate, normalizeStudentId } from '../lib/memberSync';
 import { formatDateTimeWIB, toDatetimeLocalWIB } from '../lib/dateUtils';
 import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettings';
+import {
+  computeEvaluationTotals,
+  filterEvaluationEvents,
+} from '../lib/evaluationCalc';
 import { WibDateTimePicker } from '../components/WibDateTimePicker';
 import { MemberReportModal } from '../components/MemberReportModal';
 import { AttendanceSheetModal } from '../components/AttendanceSheetModal';
@@ -79,6 +83,7 @@ import { fetchEventsCloud, fetchEvaluationsCloud, saveEvaluationCloud, initMeshS
 import { getAcademicPeriods, AcademicPeriod } from '../lib/periodSync';
 import { Footer } from '../components/Footer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
+import { PaginationControls } from '../components/PaginationControls';
 import {
   getLeaderboardPublishState,
   setLeaderboardPublishState,
@@ -86,6 +91,7 @@ import {
 } from '../lib/leaderboardPublish';
 import {
   recordUnifiedAttendance,
+  recordBphDirectIzin,
   recordBphKeaktifanBonus,
   applyEvaluationsOverrides,
   sanitizeMemberIdentity,
@@ -147,6 +153,7 @@ interface EventParticipant {
   npm: string;
   nim?: string;
   division: string;
+  proof_url?: string | null;
 }
 
 const ALL_DIVISIONS: (Division | 'Semua')[] = [
@@ -160,12 +167,34 @@ const ALL_DIVISIONS: (Division | 'Semua')[] = [
   'BPH',
 ];
 
+const AGENDA_PAGE_SIZE = 5;
+const MEMBER_PAGE_SIZE = 10;
+const VERIFICATION_PAGE_SIZE = 10;
+
 const LEGACY_DUMMY_EVENT_IDS = new Set([
   'e1111111-1111-1111-1111-111111111111',
   'e2222222-2222-2222-2222-222222222222',
   'e3333333-3333-3333-3333-333333333333',
   'e4444444-4444-4444-4444-444444444444',
 ]);
+
+const extractAttendanceNote = (proofUrl?: string | null): string => {
+  if (!proofUrl) return '';
+  const raw = String(proofUrl).trim();
+  if (!raw) return '';
+  if (raw.startsWith('{')) {
+    try {
+      const meta = JSON.parse(raw);
+      if (meta?.note) return String(meta.note);
+      if (meta?.isDelegasi) return [meta.title, meta.city].filter(Boolean).join(' • ');
+      return '';
+    } catch {
+      return '';
+    }
+  }
+  if (/^https?:\/\//i.test(raw)) return '';
+  return raw;
+};
 
 const normalizeBphEvent = (ev: any): any => {
   if (ev?.id === 'evt-genpeka-2026') {
@@ -320,12 +349,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     isKadiv ? 'verification' : 'events'
   );
 
-  useEffect(() => {
-    if (isKadiv && activeTab === 'events') {
-      setActiveTab('verification');
-    }
-  }, [isKadiv, activeTab]);
-
   // Floating Toast Notification State
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' | 'warning' } | null>(null);
 
@@ -436,7 +459,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<EventCategory>('Proker');
   const [newDate, setNewDate] = useState('');
-  const [newPoints, setNewPoints] = useState(15);
+  const [newPoints, setNewPoints] = useState(() => getPointSettings().defaultEventPoints);
   const [newToken, setNewToken] = useState('');
   const [newLocation, setNewLocation] = useState('Kampus Universitas Majalengka');
   const [requireLocation, setRequireLocation] = useState(false);
@@ -469,11 +492,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [manualMemberNpm, setManualMemberNpm] = useState('');
   const [isSubmittingManualAtt, setIsSubmittingManualAtt] = useState(false);
 
+  // Modal Dispensasi Izin Langsung oleh BPH
+  const [showDirectIzinModal, setShowDirectIzinModal] = useState(false);
+  const [directIzinEventId, setDirectIzinEventId] = useState('');
+  const [directIzinMemberId, setDirectIzinMemberId] = useState('');
+  const [directIzinMemberSearch, setDirectIzinMemberSearch] = useState('');
+  const [directIzinStatus, setDirectIzinStatus] = useState<'izin' | 'sakit'>('izin');
+  const [directIzinNote, setDirectIzinNote] = useState('');
+  const [isSubmittingDirectIzin, setIsSubmittingDirectIzin] = useState(false);
+
   // Verifikasi Izin & Rekap State
   const [pendingIzin, setPendingIzin] = useState<PendingAttendance[]>([]);
   const [evaluations, setEvaluations] = useState<MemberEvaluation[]>([]);
   const [searchMember, setSearchMember] = useState('');
   const [selectedDivisionFilter, setSelectedDivisionFilter] = useState<string>('Semua');
+  const [agendaPage, setAgendaPage] = useState(1);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [rekapPage, setRekapPage] = useState(1);
+  const [leaderboardPage, setLeaderboardPage] = useState(1);
+  const [whitelistPage, setWhitelistPage] = useState(1);
   const [selectedReportMember, setSelectedReportMember] = useState<MemberEvaluation | null>(null);
   const canPrintMemberReport = user.role === 'admin' || user.role === 'superadmin';
   const openMemberReport = (member: MemberEvaluation) => {
@@ -599,7 +636,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           validEvents.push(bphEv);
         }
       }
-      const finalActiveEvents = filterDeletedEvents(validEvents as EventType[]);
+      const finalActiveEvents = filterEvaluationEvents(
+        filterDeletedEvents(validEvents as EventType[])
+      );
       setEvents(finalActiveEvents);
 
       // 2. Ambil Rekap Keaktifan Seluruh Anggota (Terpadu Supabase + Overrides Permanen + Cloud API)
@@ -689,30 +728,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         if (supaAtts && supaAtts.length > 0) {
           for (const sa of supaAtts as any[]) {
             if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
-            // Abaikan catatan +Nilai uji coba lama sebelum migrasi BPH 2026-11-29 agar tidak menggandakan Keaktifan
-            if (
-              !String(sa.id || '').startsWith('seed-') &&
-              !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(sa.scanned_at || '') < '2026-11-30T07:00:00'
-            ) {
-              continue;
-            }
             if (!localAllAtt.some((la) => la.id === sa.id || (la.user_id === sa.user_id && la.event_id === sa.event_id))) {
               localAllAtt.push(sa);
             }
           }
-          // Bersihkan sisa bph-nilai uji coba lama dari localAllAtt sebelum menghitung poin
-      localAllAtt = localAllAtt.filter((a: any) => {
-        if (
-          !String(a.id || '').startsWith('seed-') &&
-          !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-          String(a.scanned_at || '') < '2026-11-30T07:00:00'
-        ) {
-          return false;
-        }
-        return true;
-      });
-      localAllAtt = filterDeletedAttendances(localAllAtt);
         }
       } catch {}
 
@@ -728,25 +747,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           localAllAtt.push(sa);
         }
       }
-      // Bersihkan sisa bph-nilai uji coba lama dari localAllAtt sebelum menghitung poin
-      localAllAtt = localAllAtt.filter((a: any) => {
-        if (
-          !String(a.id || '').startsWith('seed-') &&
-          !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-          String(a.scanned_at || '') < '2026-11-30T07:00:00'
-        ) {
-          return false;
-        }
-        return true;
-      });
       localAllAtt = filterDeletedAttendances(localAllAtt);
-
-      const eventMap = new Map(finalActiveEvents.map((ev) => [ev.id, ev]));
-      const eventByTitleMap = new Map(
-        finalActiveEvents.map((ev) => [ev.title.trim().toLowerCase(), ev])
-      );
-      const validEventIds = new Set(finalActiveEvents.map((ev) => ev.id));
-      const totalAgendaCount = Math.max(1, finalActiveEvents.length);
 
       const phoneMap = new Map<string, string>();
       try {
@@ -794,96 +795,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               a.user_id === m.user_id ||
               (cleanNpm && normalizeStudentId(a.npm || a.nim || a.member_npm) === cleanNpm)
           );
-          const eventAtts = allUserAtts.filter((a) => {
-            if (String(a.event_id || '').startsWith('bph-nilai-')) return false;
-            if (validEventIds.size === 0 || validEventIds.has(a.event_id) || a.status === 'delegasi') return true;
-            return Boolean(a.event_title && eventByTitleMap.has(String(a.event_title).trim().toLowerCase()));
-          });
-          const bonusAtts = allUserAtts.filter((a) => String(a.event_id || '').startsWith('bph-nilai-'));
-
-          const uniqueByEvent = new Map<string, any>();
-          for (const a of eventAtts) {
-            const matchedEv =
-              eventMap.get(a.event_id) ||
-              (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-            const dedupKey = matchedEv?.id || a.event_id;
-            if (!uniqueByEvent.has(dedupKey)) uniqueByEvent.set(dedupKey, a);
-          }
-          let rHadir = 0;
-          let rIzin = 0;
-          let rSakit = 0;
-          let rAlfa = 0;
-          let rDelegasi = 0;
-          let rKeaktifan = 0;
-          let rPoints = 0;
-          const izinSakitPts = getPointSettings().izinSakitPoints ?? 30;
-          const defaultEvPts = getPointSettings().defaultEventPoints ?? 100;
-          const defaultDelPts = getPointSettings().delegasiPoints ?? 100;
-
-          uniqueByEvent.forEach((a) => {
-            if (a.status === 'alfa') {
-              rAlfa += 1;
-            } else if (a.verified) {
-              if (a.status === 'izin') {
-                rIzin += 1;
-                rPoints += izinSakitPts;
-              } else if (a.status === 'sakit') {
-                rSakit += 1;
-                rPoints += izinSakitPts;
-              } else if (a.status === 'delegasi') {
-                rDelegasi += 1;
-                const evObj =
-                  eventMap.get(a.event_id) ||
-                  (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                rPoints += Number(evObj?.points ?? a.event_points ?? defaultDelPts);
-              } else if (a.status === 'hadir') {
-                rHadir += 1;
-                const evObj =
-                  eventMap.get(a.event_id) ||
-                  (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                const pts = Number(evObj?.points ?? a.event_points ?? defaultEvPts);
-                rPoints += pts;
-              }
-            }
-          });
-          const uniqueBonus = new Map<string, any>();
-          for (const b of bonusAtts) {
-            const bKey = b.id || b.event_id;
-            if (bKey && !uniqueBonus.has(bKey)) uniqueBonus.set(bKey, b);
-          }
-          uniqueBonus.forEach((b) => {
-            rKeaktifan += 1;
-            rPoints += Number(b.event_points ?? 100);
-          });
-          rPoints = Math.max(0, rPoints);
-
-          const totalHadirAll = rHadir + rDelegasi;
-          const rPct =
-            finalActiveEvents.length > 0
-              ? Math.min(100, Math.round((totalHadirAll / totalAgendaCount) * 100))
-              : 0;
-          const rPred: EvaluationPredicate = computeEvaluationPredicate(rPoints, rPct);
+          const totals = computeEvaluationTotals(
+            finalActiveEvents,
+            allUserAtts,
+            getPointSettings()
+          );
           return {
             ...m,
             phone: resolvedPhone,
-            total_points: rPoints,
-            total_hadir: totalHadirAll,
-            total_izin: rIzin,
-            total_sakit: rSakit,
-            total_alfa: rAlfa,
-            seluruh_hadir: rHadir,
-            delegasi_count: rDelegasi,
-            keaktifan_count: rKeaktifan,
-            attendance_percentage: rPct,
-            predicate: rPred,
+            ...totals,
           };
         })
-        .sort((a, b) => {
-          if (b.total_points !== a.total_points) return b.total_points - a.total_points;
-          const aTotalAktif = (a.seluruh_hadir ?? a.total_hadir ?? 0) + (a.delegasi_count ?? 0) + (a.keaktifan_count ?? 0);
-          const bTotalAktif = (b.seluruh_hadir ?? b.total_hadir ?? 0) + (b.delegasi_count ?? 0) + (b.keaktifan_count ?? 0);
-          return bTotalAktif - aTotalAktif;
-        });
+        .sort(compareEvaluationRanking);
 
       setEvaluations(reconciledEvals);
 
@@ -1750,6 +1673,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       const syncedEvent = e?.detail;
       if (!syncedEvent?.id) return;
       setEvents((prev) => [syncedEvent, ...prev.filter((ev) => ev.id !== syncedEvent.id)]);
+      loadAdminData();
+    };
+
+    const handlePointSettingsUpdated = () => {
+      loadAdminData();
     };
 
     const handleEventDeleted = (e: any) => {
@@ -1834,6 +1762,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     window.addEventListener('simak_leaderboard_publish_updated', handlePublishUpdated);
     window.addEventListener('simak_member_sync', handleSyncEvent);
     window.addEventListener('simak_event_sync', handleEventSync);
+    window.addEventListener('simak_point_settings_updated', handlePointSettingsUpdated);
     window.addEventListener('simak_event_lock_sync', handleLockSync);
     window.addEventListener('simak_event_deleted', handleEventDeleted);
     window.addEventListener('simak_attendance_deleted', handleAttDeleted);
@@ -1851,6 +1780,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       window.removeEventListener('simak_leaderboard_publish_updated', handlePublishUpdated);
       window.removeEventListener('simak_member_sync', handleSyncEvent);
       window.removeEventListener('simak_event_sync', handleEventSync);
+      window.removeEventListener('simak_point_settings_updated', handlePointSettingsUpdated);
       window.removeEventListener('simak_event_lock_sync', handleLockSync);
       window.removeEventListener('simak_event_deleted', handleEventDeleted);
       window.removeEventListener('simak_attendance_deleted', handleAttDeleted);
@@ -1904,6 +1834,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             status: sa.status,
             verified: sa.verified,
             scanned_at: sa.scanned_at,
+            proof_url: null,
             full_name: sa.full_name,
             npm: sa.npm,
             nim: sa.nim,
@@ -1918,7 +1849,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     try {
       const { data: attList } = await supabase
         .from('attendances')
-        .select('id, user_id, status, verified, scanned_at')
+        .select('id, user_id, status, proof_url, verified, scanned_at')
         .eq('event_id', eventItem.id);
 
       let enrichedList: EventParticipant[] = [];
@@ -1940,6 +1871,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             status: a.status,
             verified: a.verified,
             scanned_at: a.scanned_at,
+            proof_url: a.proof_url,
             full_name: u?.full_name || 'Anggota GenBI',
             npm: studentId,
             nim: studentId,
@@ -2128,7 +2060,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           }
           return item;
         });
-        return nextList.sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
+        return nextList.sort(compareEvaluationRanking);
       });
 
       // 3. Jika modal detail peserta kegiatan sedang terbuka untuk acara ini, tambahkan seketika
@@ -2496,6 +2428,131 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       showToast(err.message || 'Gagal menambahkan presensi manual.', 'error');
     } finally {
       setIsSubmittingManualAtt(false);
+    }
+  };
+
+  // Buka Modal Dispensasi Izin Langsung BPH
+  const openDirectIzinModal = (presetEventId?: string) => {
+    if (isKadiv) {
+      showToast('Fitur dispensasi langsung hanya dapat diakses oleh BPH.', 'warning');
+      return;
+    }
+    const initialEventId =
+      presetEventId ||
+      selectedEventForParticipants?.id ||
+      events.find((ev) => ev.is_active)?.id ||
+      events[0]?.id ||
+      '';
+    setDirectIzinEventId(initialEventId);
+    setDirectIzinMemberId('');
+    setDirectIzinMemberSearch('');
+    setDirectIzinStatus('izin');
+    setDirectIzinNote('');
+    setShowDirectIzinModal(true);
+  };
+
+  // Simpan Dispensasi Izin / Sakit Langsung BPH
+  const handleSubmitDirectIzin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isKadiv) {
+      showToast('Fitur dispensasi langsung hanya dapat diakses oleh BPH.', 'warning');
+      return;
+    }
+    if (!directIzinEventId) {
+      showToast('Pilih agenda kegiatan terlebih dahulu.', 'warning');
+      return;
+    }
+    if (!directIzinMemberId) {
+      showToast('Pilih anggota yang akan diizinkan.', 'warning');
+      return;
+    }
+    const cleanNote = directIzinNote.trim();
+    if (cleanNote.length < 5) {
+      showToast('Keterangan alasan wajib diisi secara jelas (minimal 5 karakter).', 'warning');
+      return;
+    }
+
+    const targetEvent = events.find((ev) => ev.id === directIzinEventId);
+    if (!targetEvent) {
+      showToast('Agenda kegiatan tidak ditemukan.', 'error');
+      return;
+    }
+
+    const targetMember = evaluations
+      .filter((ev) => !isSuperAdminAccount(ev))
+      .map((ev) => sanitizeMemberIdentity(ev))
+      .find((ev) => ev.user_id === directIzinMemberId);
+    if (!targetMember) {
+      showToast('Data anggota tidak ditemukan. Muat ulang halaman lalu coba lagi.', 'error');
+      return;
+    }
+
+    setIsSubmittingDirectIzin(true);
+    try {
+      const record = await recordBphDirectIzin({
+        eventId: targetEvent.id,
+        eventTitle: targetEvent.title,
+        eventPoints: targetEvent.points || 100,
+        eventCategory: targetEvent.category,
+        eventDate: targetEvent.event_date,
+        agendaCount: events.length,
+        targetUserId: targetMember.user_id,
+        targetNpm: targetMember.npm || targetMember.nim || '',
+        targetFullName: targetMember.full_name,
+        targetDivision: targetMember.division,
+        targetRole: targetMember.role,
+        status: directIzinStatus,
+        note: cleanNote,
+        grantedByName: user.fullName,
+      });
+
+      recordAuditLog({
+        actorName: user.fullName,
+        actorRole: 'BPH',
+        actionType: 'IZIN_DIRECT',
+        target: `${targetMember.full_name} (${targetMember.npm || targetMember.nim || '-'})`,
+        description: `Memberikan ${directIzinStatus} langsung (Dispensasi BPH) untuk ${targetMember.full_name} pada agenda "${targetEvent.title}". Keterangan: ${cleanNote}`,
+      });
+
+      if (selectedEventForParticipants?.id === targetEvent.id) {
+        setParticipants((prev) => {
+          const exists = prev.some(
+            (p) =>
+              p.user_id === targetMember.user_id ||
+              normalizeStudentId(p.npm || p.nim) === normalizeStudentId(targetMember.npm || targetMember.nim)
+          );
+          if (exists) return prev;
+          return [
+            {
+              id: record.id,
+              user_id: targetMember.user_id,
+              status: record.status,
+              verified: true,
+              scanned_at: record.scanned_at,
+              proof_url: record.proof_url,
+              full_name: targetMember.full_name,
+              npm: targetMember.npm || targetMember.nim || '-',
+              nim: targetMember.npm || targetMember.nim || '-',
+              division: targetMember.division,
+            },
+            ...prev,
+          ];
+        });
+      }
+
+      setShowDirectIzinModal(false);
+      setDirectIzinMemberId('');
+      setDirectIzinMemberSearch('');
+      setDirectIzinNote('');
+      showToast(
+        `${directIzinStatus === 'sakit' ? 'Sakit' : 'Izin'} langsung untuk ${targetMember.full_name} berhasil dicatat (+${record.event_points} Poin) dan disinkronkan ke HP anggota.`,
+        'success'
+      );
+      loadAdminData();
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal mencatat dispensasi izin langsung.', 'error');
+    } finally {
+      setIsSubmittingDirectIzin(false);
     }
   };
 
@@ -2913,7 +2970,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const scopedEvaluations = evaluations
     .filter((ev) => !isSuperAdminAccount(ev))
     .map((ev) => sanitizeMemberIdentity(ev))
-    .filter((ev) => !isKadiv || ev.division === user.division);
+    .filter((ev) => !isKadiv || ev.division === user.division)
+    .sort(compareEvaluationRanking);
+
+  const directIzinSearchQuery = directIzinMemberSearch.trim().toLowerCase();
+  const directIzinMembers = scopedEvaluations
+    .filter((m) => {
+      if (!directIzinSearchQuery) return true;
+      const studentId = String(m.npm || m.nim || '').toLowerCase();
+      return (
+        m.full_name.toLowerCase().includes(directIzinSearchQuery) ||
+        studentId.includes(directIzinSearchQuery) ||
+        String(m.division || '').toLowerCase().includes(directIzinSearchQuery) ||
+        String(m.jabatan || '').toLowerCase().includes(directIzinSearchQuery)
+      );
+    })
+    .slice()
+    .sort((a, b) => a.full_name.localeCompare(b.full_name, 'id'));
+  const directIzinSelectedMember =
+    scopedEvaluations.find((m) => m.user_id === directIzinMemberId) || null;
+  const directIzinPoints = getPointSettings().izinSakitPoints ?? 30;
 
   const filteredEvaluations = scopedEvaluations
     .filter((ev) => {
@@ -2928,6 +3004,73 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       return matchesSearch && matchesDivision;
     });
+
+  const totalAgendaPages = Math.max(1, Math.ceil(events.length / AGENDA_PAGE_SIZE));
+  const safeAgendaPage = Math.min(agendaPage, totalAgendaPages);
+  const paginatedEvents = events.slice(
+    (safeAgendaPage - 1) * AGENDA_PAGE_SIZE,
+    safeAgendaPage * AGENDA_PAGE_SIZE
+  );
+
+  const totalPendingPages = Math.max(1, Math.ceil(pendingIzin.length / VERIFICATION_PAGE_SIZE));
+  const safePendingPage = Math.min(pendingPage, totalPendingPages);
+  const paginatedPendingIzin = pendingIzin.slice(
+    (safePendingPage - 1) * VERIFICATION_PAGE_SIZE,
+    safePendingPage * VERIFICATION_PAGE_SIZE
+  );
+
+  const totalRekapPages = Math.max(1, Math.ceil(filteredEvaluations.length / MEMBER_PAGE_SIZE));
+  const safeRekapPage = Math.min(rekapPage, totalRekapPages);
+  const paginatedRekapEvaluations = filteredEvaluations.slice(
+    (safeRekapPage - 1) * MEMBER_PAGE_SIZE,
+    safeRekapPage * MEMBER_PAGE_SIZE
+  );
+
+  const totalLeaderboardPages = Math.max(
+    1,
+    Math.ceil(filteredEvaluations.length / MEMBER_PAGE_SIZE)
+  );
+  const safeLeaderboardPage = Math.min(leaderboardPage, totalLeaderboardPages);
+  const paginatedLeaderboardEvaluations = filteredEvaluations.slice(
+    (safeLeaderboardPage - 1) * MEMBER_PAGE_SIZE,
+    safeLeaderboardPage * MEMBER_PAGE_SIZE
+  );
+
+  const totalWhitelistPages = Math.max(1, Math.ceil(whitelistMembers.length / MEMBER_PAGE_SIZE));
+  const safeWhitelistPage = Math.min(whitelistPage, totalWhitelistPages);
+  const paginatedWhitelistMembers = whitelistMembers.slice(
+    (safeWhitelistPage - 1) * MEMBER_PAGE_SIZE,
+    safeWhitelistPage * MEMBER_PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setAgendaPage(1);
+  }, [events.length]);
+
+  useEffect(() => {
+    if (agendaPage > totalAgendaPages) setAgendaPage(totalAgendaPages);
+  }, [agendaPage, totalAgendaPages]);
+
+  useEffect(() => {
+    if (pendingPage > totalPendingPages) setPendingPage(totalPendingPages);
+  }, [pendingPage, totalPendingPages]);
+
+  useEffect(() => {
+    setRekapPage(1);
+    setLeaderboardPage(1);
+  }, [searchMember, selectedDivisionFilter]);
+
+  useEffect(() => {
+    if (rekapPage > totalRekapPages) setRekapPage(totalRekapPages);
+  }, [rekapPage, totalRekapPages]);
+
+  useEffect(() => {
+    if (leaderboardPage > totalLeaderboardPages) setLeaderboardPage(totalLeaderboardPages);
+  }, [leaderboardPage, totalLeaderboardPages]);
+
+  useEffect(() => {
+    if (whitelistPage > totalWhitelistPages) setWhitelistPage(totalWhitelistPages);
+  }, [whitelistPage, totalWhitelistPages]);
 
   const activeEventsCount = events.filter((e) => e.is_active).length;
 
@@ -3189,7 +3332,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           {/* Navigation Tab */}
           <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
-            {!isKadiv && <button
+            <button
               onClick={() => setActiveTab('events')}
               className={`flex-1 min-w-[130px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'events'
@@ -3198,7 +3341,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               }`}
             >
               <span>Agenda & Sesi ({events.length})</span>
-            </button>}
+            </button>
 
             <button
               onClick={() => setActiveTab('verification')}
@@ -3241,7 +3384,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <span>{isKadiv ? `Anggota ${user.division}` : 'Whitelist SK Anggota'} ({whitelistMembers.length})</span>
             </button>
 
-            {!isKadiv && <button
+            <button
               onClick={() => setActiveTab('mubes-awards')}
               className={`flex-1 min-w-[150px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'mubes-awards'
@@ -3250,7 +3393,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               }`}
             >
               <span>Reward Mubes</span>
-            </button>}
+            </button>
           </div>
 
           {/* TAB 1: AGENDA & KONTROL SESI PRESENSI */}
@@ -3259,14 +3402,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                    Kontrol Sesi Presensi Agenda Kegiatan
+                    {isKadiv ? 'Agenda Kegiatan & Sesi Presensi' : 'Kontrol Sesi Presensi Agenda Kegiatan'}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Kunci sesi presensi jika rapat/kegiatan sudah selesai agar token tidak disalahgunakan.
+                    {isKadiv
+                      ? 'Pantau agenda, sesi presensi, dan daftar peserta. Pengelolaan agenda tetap dilakukan oleh BPH.'
+                      : 'Kunci sesi presensi jika rapat/kegiatan sudah selesai agar token tidak disalahgunakan.'}
                   </p>
                 </div>
+                {!isKadiv && (
                 <button
                   onClick={() => {
+                    setNewPoints(getPointSettings().defaultEventPoints);
                     generateRandomToken();
                     setShowCreateModal(true);
                   }}
@@ -3275,6 +3422,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <Plus className="w-4 h-4" />
                   <span>Tambah Acara Baru</span>
                 </button>
+                )}
               </div>
 
               {/* Event Cards atau Empty State Bersih */}
@@ -3283,12 +3431,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <CalendarDays className="w-12 h-12 text-slate-300 mx-auto" />
                   <h4 className="text-base font-bold text-slate-700">Belum ada agenda kegiatan dibuat</h4>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Klik tombol "Tambah Acara Baru" di atas untuk membuat sesi kegiatan dan menghasilkan token presensi QR resmi.
+                    {isKadiv
+                      ? 'Belum ada agenda kegiatan yang tersedia untuk dipantau saat ini.'
+                      : 'Klik tombol "Tambah Acara Baru" di atas untuk membuat sesi kegiatan dan menghasilkan token presensi QR resmi.'}
                   </p>
                 </div>
               ) : (
+                <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
-                  {events.map((ev) => {
+                  {paginatedEvents.map((ev) => {
                     const badgeColor =
                       ev.category === 'Wajib'
                         ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -3341,7 +3492,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
 
                           {/* Banner Status Presensi Mandiri BPH */}
-                          {ev.is_active && (
+                          {!isKadiv && ev.is_active && (
                             isBphAttended ? (
                               <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs font-bold">
                                 <span className="flex items-center gap-1.5">
@@ -3380,6 +3531,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
 
                             {/* Toolbar Icon (Gembok, Share WA, Edit, Hapus) */}
+                            {!isKadiv && (
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 onClick={() => handleToggleEventActive(ev.id, ev.is_active)}
@@ -3417,6 +3569,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
+                            )}
                           </div>
 
                           {/* Baris 2: Dua Tombol Aksi Utama (Peserta & Tampilkan QR) 50:50 */}
@@ -3447,6 +3600,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     );
                   })}
                 </div>
+                <PaginationControls
+                  page={safeAgendaPage}
+                  totalPages={totalAgendaPages}
+                  onPageChange={setAgendaPage}
+                  className="mt-3"
+                />
+                </>
               )}
             </div>
           )}
@@ -3456,20 +3616,36 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="space-y-6">
               {/* Seksi Verifikasi Izin & Tugas Delegasi BI */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                     <Shield className="w-4 h-4 text-blue-600" />
                     <span>Pengajuan Izin & Delegasi Menunggu Verifikasi ({pendingIzin.length})</span>
                   </h3>
+                  {!isKadiv && (
+                    <button
+                      type="button"
+                      onClick={() => openDirectIzinModal()}
+                      className="self-start sm:self-center px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                      title="Izinkan anggota yang berhalangan hadir secara langsung tanpa pengajuan mandiri"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Izinkan Langsung (BPH)</span>
+                    </button>
+                  )}
                 </div>
 
                 {pendingIzin.length === 0 ? (
                   <div className="p-8 rounded-[24px] bg-white/70 border border-dashed border-slate-200 text-center text-xs text-slate-400">
                     Tidak ada permohonan izin atau presensi delegasi yang sedang menunggu verifikasi.
+                    {!isKadiv && (
+                      <span className="block mt-1 text-slate-500">
+                        Ada anggota berhalangan hadir? Gunakan tombol Izinkan Langsung (BPH).
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {pendingIzin.map((izin) => {
+                    {paginatedPendingIzin.map((izin) => {
                       const isDelegasi = Boolean(izin.isDelegasi || izin.status === 'delegasi');
                       return (
                         <div
@@ -3597,6 +3773,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </div>
                       );
                     })}
+                    <PaginationControls
+                      page={safePendingPage}
+                      totalPages={totalPendingPages}
+                      onPageChange={setPendingPage}
+                    />
                   </div>
                 )}
               </div>
@@ -3669,6 +3850,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     Belum ada anggota terdaftar di sistem SIMAK GENBI.
                   </div>
                 ) : (
+                  <>
                   <div className="overflow-x-auto rounded-[24px] border border-slate-200/80 bg-white/95 shadow-xs">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
@@ -3687,7 +3869,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {filteredEvaluations.map((rawM, rowIdx) => {
+                        {paginatedRekapEvaluations.map((rawM, rowIdx) => {
                           const m = sanitizeMemberIdentity(rawM);
                           const rosterMeta = DEFAULT_ROSTER_60.find(
                             (r) => r.npm === normalizeStudentId(m.npm || m.nim)
@@ -3707,7 +3889,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           return (
                             <tr key={m.user_id} className="hover:bg-slate-50/70 transition">
                               <td className="py-2.5 px-2.5 text-center font-black text-slate-500">
-                                #{rowIdx + 1}
+                                #{(safeRekapPage - 1) * MEMBER_PAGE_SIZE + rowIdx + 1}
                               </td>
                               <td className="py-2.5 px-3.5">
                                 <div className="flex items-center gap-2.5">
@@ -3764,6 +3946,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <td className="py-2.5 px-3.5 text-center">
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${predColor}`}>
                                   {m.predicate}
+                                </span>
+                                <span className="block mt-1 text-[10px] font-semibold text-slate-500">
+                                  {m.attendance_percentage ?? 0}% kehadiran
                                 </span>
                               </td>
                               <td className="py-2.5 px-3 text-center">
@@ -3832,6 +4017,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </tbody>
                     </table>
                   </div>
+                  <PaginationControls
+                    page={safeRekapPage}
+                    totalPages={totalRekapPages}
+                    onPageChange={setRekapPage}
+                    className="mt-3"
+                  />
+                  </>
                 )}
               </div>
             </div>
@@ -4114,7 +4306,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {filteredEvaluations.map((rawEv) => {
+                      {paginatedLeaderboardEvaluations.map((rawEv) => {
                         const ev = sanitizeMemberIdentity(rawEv);
                         const rank = evaluationRank(ev.total_points, scopedEvaluations);
                         const isTop1 = rank === 1;
@@ -4243,6 +4435,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </table>
                 </div>
               </div>
+              <PaginationControls
+                page={safeLeaderboardPage}
+                totalPages={totalLeaderboardPages}
+                onPageChange={setLeaderboardPage}
+              />
             </div>
           )}
 
@@ -4301,6 +4498,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   Belum ada data anggota yang didaftarkan ke whitelist. Klik "Tambah Anggota SK" untuk menambahkan penerima beasiswa baru.
                 </div>
               ) : (
+                <>
                 <div className="overflow-x-auto rounded-3xl border border-slate-200/90 bg-white shadow-xs">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -4314,7 +4512,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {whitelistMembers.map((rawW) => {
+                      {paginatedWhitelistMembers.map((rawW) => {
                         const w = sanitizeMemberIdentity(rawW);
                         const identifier = w.npm || w.nim || '-';
                         return (
@@ -4426,6 +4624,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </tbody>
                   </table>
                 </div>
+                <PaginationControls
+                  page={safeWhitelistPage}
+                  totalPages={totalWhitelistPages}
+                  onPageChange={setWhitelistPage}
+                  className="mt-3"
+                />
+                </>
               )}
             </div>
           )}
@@ -4437,6 +4642,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               members={evaluations.length > 0 ? evaluations : whitelistMembers}
               events={events}
               onToast={showToast}
+              readOnly={isKadiv}
             />
           )}
         </main>
@@ -4447,31 +4653,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       <MobileBottomNav
         activeId={activeTab}
-        ariaLabel="Navigasi BPH"
-        items={isKadiv ? [
-          {
-            id: 'verification',
-            label: 'Verifikasi',
-            icon: UserCheck,
-            badge: pendingIzin.length,
-            onSelect: () => setActiveTab('verification'),
-          },
-          {
-            id: 'leaderboard',
-            label: 'Peringkat',
-            icon: Award,
-            onSelect: () => setActiveTab('leaderboard'),
-          },
-          {
-            id: 'whitelist',
-            label: 'Anggota',
-            icon: Users,
-            onSelect: () => {
-              setActiveTab('whitelist');
-              loadWhitelistMembers();
-            },
-          },
-        ] : [
+        ariaLabel={isKadiv ? 'Navigasi Kadiv' : 'Navigasi BPH'}
+        items={[
           {
             id: 'events',
             label: 'Kegiatan',
@@ -4556,7 +4739,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <label className="text-[11px] font-bold text-slate-600 uppercase">Bobot Poin</label>
                   <input
                     type="number"
-                    min={5}
+                    min={1}
                     max={100}
                     value={newPoints}
                     onChange={(e) => setNewPoints(Number(e.target.value))}
@@ -5010,6 +5193,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
+                {!isKadiv && (
                 <button
                   type="button"
                   onClick={() => setSelectedEventForPrintAttendance({
@@ -5022,6 +5206,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <Printer className="w-3.5 h-3.5 text-blue-400" />
                   <span>Cetak Daftar Hadir</span>
                 </button>
+                )}
+                {!isKadiv && (
                 <button
                   type="button"
                   onClick={() => setShowManualAttendanceModal(!showManualAttendanceModal)}
@@ -5030,6 +5216,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>+ Presensi Manual</span>
                 </button>
+                )}
+                {!isKadiv && (
+                  <button
+                    type="button"
+                    onClick={() => openDirectIzinModal(selectedEventForParticipants.id)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs border border-emerald-200 flex items-center gap-1.5 transition cursor-pointer"
+                    title="Izinkan anggota tidak hadir secara langsung (Dispensasi BPH)"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>Izinkan Langsung</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -5080,47 +5278,75 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   Belum ada anggota yang melakukan presensi atau mengajukan izin pada sesi ini.
                 </div>
               ) : (
-                participants.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <span className="font-bold text-slate-900 block">{p.full_name}</span>
-                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
-                        <span>{p.npm || p.nim}</span>
-                        <span>&bull;</span>
-                        <span>{p.division}</span>
-                        <span>&bull;</span>
-                        <span className="text-blue-700 font-sans font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/50">
-                          {formatDateTimeWIB(p.scanned_at)}
+                participants.map((p) => {
+                  const note = extractAttendanceNote(p.proof_url);
+                  const isIzin = p.status === 'izin';
+                  const isSakit = p.status === 'sakit';
+                  const isAlfa = p.status === 'alfa';
+                  const isDelegasi = p.status === 'delegasi';
+                  const badgeClass =
+                    p.status === 'hadir'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : isAlfa
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : isDelegasi
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-blue-50 text-blue-700 border-blue-200';
+                  const badgeLabel =
+                    p.status === 'hadir'
+                      ? 'Hadir'
+                      : isDelegasi
+                      ? `Delegasi ${p.verified ? '(Disetujui)' : '(Tertunda)'}`
+                      : isAlfa
+                      ? 'Alfa'
+                      : `${isSakit ? 'Sakit' : isIzin ? 'Izin' : p.status} ${
+                          p.verified ? '(Disetujui)' : '(Tertunda)'
+                        }`;
+
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-start justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-slate-900 block">{p.full_name}</span>
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
+                          <span>{p.npm || p.nim}</span>
+                          <span>&bull;</span>
+                          <span>{p.division}</span>
+                          <span>&bull;</span>
+                          <span className="text-blue-700 font-sans font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/50">
+                            {formatDateTimeWIB(p.scanned_at)}
+                          </span>
+                        </div>
+                        {note && (
+                          <p className="mt-1.5 text-[10px] sm:text-[11px] text-slate-600 bg-white border border-slate-200/80 rounded-lg px-2 py-1 leading-relaxed break-words">
+                            <span className="font-bold text-slate-700">Keterangan: </span>
+                            {note}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-bold ${badgeClass}`}
+                        >
+                          {p.status === 'hadir' && <UserCheck className="w-3 h-3" />}
+                          <span>{badgeLabel}</span>
                         </span>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteParticipant(p.id, p.full_name)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                          title="Hapus presensi peserta ini"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {p.status === 'hadir' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                          <UserCheck className="w-3 h-3" />
-                          <span>Hadir</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
-                          <span>Izin {p.verified ? '(Disetujui)' : '(Tertunda)'}</span>
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteParticipant(p.id, p.full_name)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                        title="Hapus presensi peserta ini"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -5138,6 +5364,203 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
 
+
+      {/* Modal Dispensasi Izin Langsung BPH */}
+      {showDirectIzinModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-lg rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => setShowDirectIzinModal(false)}
+              className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="pr-8">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider mb-1">
+                <Shield className="w-3 h-3" />
+                <span>Dispensasi BPH</span>
+              </span>
+              <h3 className="text-base font-black text-slate-900">
+                Izinkan Anggota Langsung
+              </h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Catat izin/sakit resmi untuk anggota yang berhalangan hadir tanpa perlu mengajukan izin mandiri. Keterangan akan tampil jelas di riwayat anggota.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmitDirectIzin} className="space-y-4 text-left">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600 uppercase">
+                  Agenda Kegiatan *
+                </label>
+                <select
+                  required
+                  value={directIzinEventId}
+                  onChange={(e) => setDirectIzinEventId(e.target.value)}
+                  className="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl bg-white font-medium focus:ring-2 focus:ring-emerald-600/25 focus:outline-none cursor-pointer"
+                >
+                  <option value="" disabled>
+                    Pilih agenda kegiatan...
+                  </option>
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.title} — {formatDateTimeWIB(ev.event_date)}
+                    </option>
+                  ))}
+                </select>
+                {events.length === 0 && (
+                  <p className="text-[10px] text-amber-700 font-medium">
+                    Belum ada agenda kegiatan yang tersedia. Buat agenda terlebih dahulu.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-600 uppercase">
+                  Anggota yang Diizinkan *
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={directIzinMemberSearch}
+                    onChange={(e) => setDirectIzinMemberSearch(e.target.value)}
+                    placeholder="Cari nama, NPM, divisi, atau jabatan..."
+                    className="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-600/25 focus:outline-none"
+                  />
+                </div>
+
+                {directIzinSelectedMember && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-emerald-950 truncate">
+                        {directIzinSelectedMember.full_name}
+                      </p>
+                      <p className="text-[10px] font-mono text-emerald-700 truncate">
+                        {directIzinSelectedMember.npm || directIzinSelectedMember.nim} • {directIzinSelectedMember.division}
+                      </p>
+                    </div>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  </div>
+                )}
+
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+                  {directIzinMembers.length === 0 ? (
+                    <p className="p-3 text-center text-[11px] text-slate-400">
+                      Anggota tidak ditemukan.
+                    </p>
+                  ) : (
+                    directIzinMembers.map((m) => {
+                      const selected = directIzinMemberId === m.user_id;
+                      return (
+                        <button
+                          type="button"
+                          key={m.user_id}
+                          onClick={() => setDirectIzinMemberId(m.user_id)}
+                          className={`w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
+                            selected ? 'bg-emerald-50' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-bold text-slate-900 truncate">
+                              {m.full_name}
+                            </span>
+                            <span className="block text-[10px] font-mono text-slate-500 truncate">
+                              {m.npm || m.nim} • {m.division}
+                              {m.jabatan ? ` • ${m.jabatan}` : ''}
+                            </span>
+                          </span>
+                          {selected && (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600 uppercase">
+                  Jenis Dispensasi *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDirectIzinStatus('izin')}
+                    className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      directIzinStatus === 'izin'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    Izin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDirectIzinStatus('sakit')}
+                    className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      directIzinStatus === 'sakit'
+                        ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    Sakit
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600 uppercase flex items-center justify-between gap-2">
+                  <span>Keterangan / Alasan *</span>
+                  <span className="font-mono font-medium normal-case text-[10px] text-slate-400">
+                    {directIzinNote.trim().length} karakter
+                  </span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  minLength={5}
+                  value={directIzinNote}
+                  onChange={(e) => setDirectIzinNote(e.target.value)}
+                  placeholder="Contoh: Mengikuti lomba tingkat nasional di luar kota / sakit demam dan tidak dapat mengakses aplikasi."
+                  className="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-600/25 focus:outline-none resize-none leading-relaxed"
+                />
+                <p className="text-[10px] text-slate-400">
+                  Wajib jelas (minimal 5 karakter). Catatan disimpan sebagai &ldquo;Dispensasi BPH&rdquo; di riwayat anggota.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Status akan langsung <strong>disetujui</strong> dan anggota mendapat{' '}
+                  <strong>+{directIzinPoints} Poin</strong> Izin/Sakit tanpa perlu verifikasi ulang.
+                </span>
+              </div>
+
+              <div className="pt-1 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDirectIzinModal(false)}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDirectIzin || events.length === 0}
+                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isSubmittingDirectIzin ? 'Menyimpan...' : 'Izinkan Langsung'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal Tambah Anggota ke Whitelist SK */}
       {showAddWhitelistModal && (

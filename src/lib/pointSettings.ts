@@ -16,6 +16,66 @@ const DEFAULT_DELEGASI_POINTS = 100;
 const DEFAULT_EVENT_POINTS = 100;
 const DEFAULT_IZIN_SAKIT_POINTS = 30;
 const CLOUD_SETTINGS_QR_TOKEN = 'SIMAK_POINT_SETTINGS_V1';
+const CLOUD_SETTINGS_TITLE_PREFIX = 'SIMAK_POINT_SETTINGS_V1|';
+
+function clampPoints(value: unknown, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(1, Math.min(100, Math.round(num)));
+}
+
+function serializeCloudPointSettings(settings: PointSettings): string {
+  return (
+    CLOUD_SETTINGS_TITLE_PREFIX +
+    JSON.stringify({
+      delegasiPoints: settings.delegasiPoints,
+      defaultEventPoints: settings.defaultEventPoints,
+      izinSakitPoints: settings.izinSakitPoints ?? DEFAULT_IZIN_SAKIT_POINTS,
+      updatedAt: settings.updatedAt,
+      updatedBy: settings.updatedBy,
+    })
+  );
+}
+
+function parseCloudPointSettings(data: any): PointSettings | null {
+  if (!data) return null;
+  const title = String(data.title || '');
+  if (title.startsWith(CLOUD_SETTINGS_TITLE_PREFIX)) {
+    try {
+      const parsed = JSON.parse(title.slice(CLOUD_SETTINGS_TITLE_PREFIX.length));
+      return {
+        delegasiPoints: clampPoints(
+          parsed.delegasiPoints ?? data.points,
+          DEFAULT_DELEGASI_POINTS
+        ),
+        defaultEventPoints: clampPoints(
+          parsed.defaultEventPoints ?? data.radius_meters,
+          DEFAULT_EVENT_POINTS
+        ),
+        izinSakitPoints: clampPoints(
+          parsed.izinSakitPoints,
+          DEFAULT_IZIN_SAKIT_POINTS
+        ),
+        updatedAt: parsed.updatedAt,
+        updatedBy: parsed.updatedBy,
+      };
+    } catch {}
+  }
+
+  if (typeof data.points === 'number') {
+    const rawDelegasi = Number(data.points || DEFAULT_DELEGASI_POINTS);
+    const rawEvent = Number(data.radius_meters || DEFAULT_EVENT_POINTS);
+    // Abaikan setelan lama pra-BPH (< 50 poin) agar standar lama tidak menimpa setelan lokal
+    if (rawDelegasi < 50 && rawEvent < 50) return null;
+    return {
+      delegasiPoints: clampPoints(rawDelegasi, DEFAULT_DELEGASI_POINTS),
+      defaultEventPoints: clampPoints(rawEvent, DEFAULT_EVENT_POINTS),
+      izinSakitPoints: DEFAULT_IZIN_SAKIT_POINTS,
+      updatedAt: data.created_at || undefined,
+    };
+  }
+  return null;
+}
 
 export interface PointSettings {
   delegasiPoints: number; // standar BPH: 100
@@ -32,25 +92,34 @@ export async function syncPointSettingsFromCloud(): Promise<PointSettings> {
   const local = getPointSettings();
   try {
     const { data } = await (supabase.from('events') as any)
-      .select('points, radius_meters, updated_at')
+      .select('title, points, radius_meters, created_at')
       .eq('qr_token', CLOUD_SETTINGS_QR_TOKEN)
       .maybeSingle();
 
-    if (data && typeof data.points === 'number') {
-      const rawDelegasi = Number(data.points || DEFAULT_DELEGASI_POINTS);
-      const rawEvent = Number(data.radius_meters || DEFAULT_EVENT_POINTS);
-      // Abaikan setelan lama pra-BPH (< 50 poin) agar standar BPH (100/30) tetap berlaku
-      if (rawDelegasi < 50 && rawEvent < 50) {
+    const cloudSettings = parseCloudPointSettings(data);
+    if (cloudSettings) {
+      const localTime = Date.parse(local.updatedAt || '') || 0;
+      const cloudTime =
+        Date.parse(cloudSettings.updatedAt || '') ||
+        Date.parse(String(data?.created_at || '')) ||
+        0;
+      const cloudIsEncoded = String(data?.title || '').startsWith(CLOUD_SETTINGS_TITLE_PREFIX);
+      if (cloudIsEncoded && localTime > cloudTime) {
         return local;
       }
-      const cloudSettings: PointSettings = {
-        delegasiPoints: rawDelegasi,
-        defaultEventPoints: rawEvent,
-        izinSakitPoints: DEFAULT_IZIN_SAKIT_POINTS,
-        updatedAt: data.updated_at || new Date().toISOString(),
-      };
+      if (cloudIsEncoded) {
+        cloudSettings.updatedAt = new Date(cloudTime || Date.now()).toISOString();
+      }
+      const sameValues =
+        local.delegasiPoints === cloudSettings.delegasiPoints &&
+        local.defaultEventPoints === cloudSettings.defaultEventPoints &&
+        (local.izinSakitPoints ?? DEFAULT_IZIN_SAKIT_POINTS) ===
+          (cloudSettings.izinSakitPoints ?? DEFAULT_IZIN_SAKIT_POINTS);
+      if (sameValues) return local;
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(cloudSettings));
-      window.dispatchEvent(new CustomEvent('simak_point_settings_updated', { detail: cloudSettings }));
+      window.dispatchEvent(
+        new CustomEvent('simak_point_settings_updated', { detail: cloudSettings })
+      );
       return cloudSettings;
     }
   } catch {}
@@ -66,9 +135,15 @@ export function getPointSettings(): PointSettings {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        delegasiPoints: Number(parsed.delegasiPoints ?? DEFAULT_DELEGASI_POINTS),
-        defaultEventPoints: Number(parsed.defaultEventPoints ?? DEFAULT_EVENT_POINTS),
-        izinSakitPoints: DEFAULT_IZIN_SAKIT_POINTS,
+        delegasiPoints: Number.isFinite(Number(parsed.delegasiPoints))
+          ? Number(parsed.delegasiPoints)
+          : DEFAULT_DELEGASI_POINTS,
+        defaultEventPoints: Number.isFinite(Number(parsed.defaultEventPoints))
+          ? Number(parsed.defaultEventPoints)
+          : DEFAULT_EVENT_POINTS,
+        izinSakitPoints: Number.isFinite(Number(parsed.izinSakitPoints))
+          ? Number(parsed.izinSakitPoints)
+          : DEFAULT_IZIN_SAKIT_POINTS,
         updatedAt: parsed.updatedAt,
         updatedBy: parsed.updatedBy,
       };
@@ -84,11 +159,21 @@ export function getPointSettings(): PointSettings {
 /**
  * Menyimpan setelan poin baru oleh Super Admin
  */
-export function savePointSettings(settings: Partial<PointSettings>, actorName = 'Super Admin'): PointSettings {
+export async function savePointSettings(
+  settings: Partial<PointSettings>,
+  actorName = 'Super Admin'
+): Promise<PointSettings> {
   const current = getPointSettings();
   const next: PointSettings = {
-    delegasiPoints: Math.max(1, Math.min(100, Number(settings.delegasiPoints ?? current.delegasiPoints))),
-    defaultEventPoints: Math.max(1, Math.min(100, Number(settings.defaultEventPoints ?? current.defaultEventPoints))),
+    delegasiPoints: clampPoints(settings.delegasiPoints ?? current.delegasiPoints, current.delegasiPoints),
+    defaultEventPoints: clampPoints(
+      settings.defaultEventPoints ?? current.defaultEventPoints,
+      current.defaultEventPoints
+    ),
+    izinSakitPoints: clampPoints(
+      settings.izinSakitPoints ?? current.izinSakitPoints ?? DEFAULT_IZIN_SAKIT_POINTS,
+      current.izinSakitPoints ?? DEFAULT_IZIN_SAKIT_POINTS
+    ),
     updatedAt: new Date().toISOString(),
     updatedBy: actorName,
   };
@@ -101,36 +186,39 @@ export function savePointSettings(settings: Partial<PointSettings>, actorName = 
       broadcastPointSettingsMutated(next);
     } catch {}
     // Simpan juga ke Supabase Cloud agar tersinkron ke semua perangkat
-    (async () => {
-      try {
-        const { data: existing } = await (supabase.from('events') as any)
-          .select('id')
-          .eq('qr_token', CLOUD_SETTINGS_QR_TOKEN)
-          .maybeSingle();
-        if (existing?.id) {
-          await (supabase.from('events') as any)
-            .update({ points: next.delegasiPoints, radius_meters: next.defaultEventPoints })
-            .eq('id', existing.id);
-        } else {
-          await (supabase.from('events') as any).insert({
-            title: 'Konfigurasi Bobot Poin SIMAK',
-            category: 'mubes-system',
-            event_date: new Date().toISOString(),
+    try {
+      const cloudTitle = serializeCloudPointSettings(next);
+      const { data: existing } = await (supabase.from('events') as any)
+        .select('id')
+        .eq('qr_token', CLOUD_SETTINGS_QR_TOKEN)
+        .maybeSingle();
+      if (existing?.id) {
+        await (supabase.from('events') as any)
+          .update({
+            title: cloudTitle,
             points: next.delegasiPoints,
             radius_meters: next.defaultEventPoints,
-            qr_token: CLOUD_SETTINGS_QR_TOKEN,
-            is_active: false,
-            require_location: false,
-          });
-        }
-      } catch {}
-    })();
+          })
+          .eq('id', existing.id);
+      } else {
+        await (supabase.from('events') as any).insert({
+          title: cloudTitle,
+          category: 'mubes-system',
+          event_date: new Date().toISOString(),
+          points: next.delegasiPoints,
+          radius_meters: next.defaultEventPoints,
+          qr_token: CLOUD_SETTINGS_QR_TOKEN,
+          is_active: false,
+          require_location: false,
+        });
+      }
+    } catch {}
     recordAuditLog({
       actorName,
       actorRole: 'Super Admin',
       actionType: 'SETTINGS_UPDATE',
       target: 'Bobot Poin Presensi',
-      description: `Mengubah bobot poin presensi: Delegasi BI = +${next.delegasiPoints} Poin, Kegiatan Default = +${next.defaultEventPoints} Poin.`,
+      description: `Mengubah bobot poin presensi: Hadir per Agenda = +${next.defaultEventPoints} Poin, Izin/Sakit = +${next.izinSakitPoints} Poin, Delegasi BI = +${next.delegasiPoints} Poin.`,
     });
   } catch {}
 

@@ -7,6 +7,7 @@ export type AuditActionType =
   | 'EVENT_SESSION_TOGGLE'
   | 'IZIN_APPROVE'
   | 'IZIN_REJECT'
+  | 'IZIN_DIRECT'
   | 'DELEGASI_APPROVE'
   | 'PERIOD_CREATE'
   | 'PERIOD_ACTIVATE'

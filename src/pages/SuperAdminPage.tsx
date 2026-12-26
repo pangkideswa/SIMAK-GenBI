@@ -30,6 +30,7 @@ import {
   Award,
   Eye,
   EyeOff,
+  ChevronLeft,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60 } from '../lib/defaultRoster';
@@ -48,6 +49,7 @@ import {
 import {
   getPointSettings,
   savePointSettings,
+  syncPointSettingsFromCloud,
   updateMemberPointsDirectly,
   PointSettings,
 } from '../lib/pointSettings';
@@ -113,7 +115,7 @@ const DEFAULT_MEMBERS_ROSTER: MemberUser[] = DEFAULT_ROSTER_60.map((m) => ({
 }));
 
 export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'periods' | 'bph-panel' | 'simulator' | 'system' | 'audit' | 'mubes-awards'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'periods' | 'bph-panel' | 'system' | 'audit' | 'mubes-awards'>('users');
   const [members, setMembers] = useState<MemberUser[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -152,8 +154,8 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   const [editPenerimaan, setEditPenerimaan] = useState<number>(1);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  // State Simulator Multi-Role
-  const [simulatedRole, setSimulatedRole] = useState<'admin' | 'kadiv' | 'member'>('member');
+  // State Simulasi Peran pada Panel Operasional
+  const [panelRole, setPanelRole] = useState<'bph' | 'kadiv' | 'member'>('bph');
   const [simulatedDivision, setSimulatedDivision] = useState<Division>('Publikasi dan Sosialisasi');
 
   // State CRUD Periode Kepengurusan
@@ -181,7 +183,27 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   // Form Setelan Bobot Poin Presensi
   const [delegasiPointsInput, setDelegasiPointsInput] = useState<number>(pointSettings.delegasiPoints);
   const [defaultEventPointsInput, setDefaultEventPointsInput] = useState<number>(pointSettings.defaultEventPoints);
+  const [izinSakitPointsInput, setIzinSakitPointsInput] = useState<number>(
+    pointSettings.izinSakitPoints ?? 30
+  );
   const [isSavingPointSettings, setIsSavingPointSettings] = useState(false);
+
+  useEffect(() => {
+    const applySettings = (settings: PointSettings) => {
+      setPointSettings(settings);
+      setDelegasiPointsInput(settings.delegasiPoints);
+      setDefaultEventPointsInput(settings.defaultEventPoints);
+      setIzinSakitPointsInput(settings.izinSakitPoints ?? 30);
+    };
+    syncPointSettingsFromCloud().then(applySettings).catch(() => {});
+    const handlePointSettingsUpdated = (e: any) => {
+      if (e?.detail) applySettings(e.detail);
+    };
+    window.addEventListener('simak_point_settings_updated', handlePointSettingsUpdated);
+    return () => {
+      window.removeEventListener('simak_point_settings_updated', handlePointSettingsUpdated);
+    };
+  }, []);
 
   // State Publikasi Leaderboard Anggota (Super Admin Root)
   const [leaderboardPublish, setLeaderboardPublish] = useState<LeaderboardPublishState>(() =>
@@ -615,12 +637,19 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     e.preventDefault();
     setIsSavingPointSettings(true);
     try {
-      const updated = savePointSettings({
+      const updated = await savePointSettings({
         delegasiPoints: Number(delegasiPointsInput),
         defaultEventPoints: Number(defaultEventPointsInput),
+        izinSakitPoints: Number(izinSakitPointsInput),
       }, 'Super Admin Root');
       setPointSettings(updated);
-      showToast(`Sukses! Bobot poin diperbarui: Delegasi BI (+${updated.delegasiPoints} Poin), Kegiatan (+${updated.defaultEventPoints} Poin).`, 'success');
+      setDelegasiPointsInput(updated.delegasiPoints);
+      setDefaultEventPointsInput(updated.defaultEventPoints);
+      setIzinSakitPointsInput(updated.izinSakitPoints ?? 30);
+      showToast(
+        `Sukses! Bobot poin diperbarui: Hadir +${updated.defaultEventPoints} Poin, Izin/Sakit +${updated.izinSakitPoints ?? 30} Poin, Delegasi BI +${updated.delegasiPoints} Poin.`,
+        'success'
+      );
     } catch (err: any) {
       showToast(err.message || 'Gagal menyimpan setelan poin.', 'error');
     } finally {
@@ -1013,14 +1042,17 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   };
 
   // User session untuk Simulator Multi-Role
-  const simulatedUser = {
-    id: `simulasi-${simulatedRole}-${simulatedDivision.replace(/\s+/g, '_').toLowerCase()}`,
-    npm: simulatedRole === 'kadiv' ? '2414101058' : '2323101002',
-    nim: simulatedRole === 'kadiv' ? '2414101058' : '2323101002',
-    fullName: `Simulasi ${simulatedRole === 'kadiv' ? 'Kepala Divisi' : 'Anggota'}`,
+  const buildSimulatedUser = (role: 'kadiv' | 'member') => ({
+    id: `simulasi-${role}-${simulatedDivision.replace(/\s+/g, '_').toLowerCase()}`,
+    npm: role === 'kadiv' ? '2414101058' : '2323101002',
+    nim: role === 'kadiv' ? '2414101058' : '2323101002',
+    fullName: `Simulasi ${role === 'kadiv' ? 'Kepala Divisi' : 'Anggota'}`,
     division: simulatedDivision,
-    role: simulatedRole,
-  };
+    role: role as Role,
+  });
+
+  const panelSimulatedUser =
+    panelRole === 'bph' ? superAdminBphUser : buildSimulatedUser(panelRole);
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-950 pb-20 text-slate-100 flex flex-col antialiased selection:bg-blue-600 selection:text-white relative md:pb-0">
@@ -1129,17 +1161,6 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
           </button>
 
           <button
-            onClick={() => setActiveTab('simulator')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center whitespace-nowrap cursor-pointer ${
-              activeTab === 'simulator'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/30'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-            }`}
-          >
-            <span>Simulator Tampilan (Kadiv / Anggota)</span>
-          </button>
-
-          <button
             onClick={() => setActiveTab('system')}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center whitespace-nowrap cursor-pointer ${
               activeTab === 'system'
@@ -1173,6 +1194,41 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
           </button>
         </div>
       </div>
+
+      {/* SUB-NAVIGASI MOBILE UNTUK TAB LAINNYA SUPER ADMIN */}
+      {(activeTab === 'system' || activeTab === 'mubes-awards') && (
+        <div className="md:hidden w-full max-w-7xl mx-auto px-3 pt-3">
+          <div
+            aria-label="Navigasi lainnya superadmin"
+            className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('system')}
+              className={`min-h-11 px-2 py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                activeTab === 'system'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/30'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Sistem</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('mubes-awards')}
+              className={`min-h-11 px-2 py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                activeTab === 'mubes-awards'
+                  ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-md shadow-amber-500/30'
+                  : 'text-amber-300 hover:text-white hover:bg-slate-800/70'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Reward Mubes</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KONTEN UTAMA SESUAI TAB */}
       <main className="flex-1 max-w-7xl w-full min-w-0 mx-auto p-3 sm:p-6 lg:p-8 space-y-6 overflow-x-hidden">
@@ -1589,74 +1645,97 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </span>
             </div>
 
-            <div className="bg-white text-slate-900 rounded-3xl overflow-hidden shadow-2xl">
-              <AdminDashboardPage
-                user={superAdminBphUser}
-                onLogout={onLogout}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: SIMULATOR MULTI-ROLE (KADIV / ANGGOTA VIEW) */}
-        {activeTab === 'simulator' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            <div className="p-4 rounded-3xl bg-slate-900 border border-blue-500/30 flex flex-wrap items-center justify-between gap-3 shadow-lg">
-              <div>
-                <span className="text-xs font-black uppercase text-amber-400 block tracking-wider flex items-center gap-1.5">
-                  <Laptop className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Pratinjau Antarmuka Peran</span>
-                </span>
-                <p className="text-xs text-slate-400">
-                  Simulasikan tampilan dasbor sebagai Kepala Divisi atau Anggota untuk memverifikasi tata letak dan sinkronisasi data.
-                </p>
+            <div className="p-4 rounded-3xl bg-slate-900 border border-blue-500/30 space-y-3 shadow-lg">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-black uppercase text-amber-400 tracking-wider flex items-center gap-1.5">
+                    <Laptop className="w-3.5 h-3.5 text-blue-400" />
+                    <span>Mode Panel Operasional & Simulasi Peran</span>
+                  </span>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Pilih tampilan BPH, Kepala Divisi, atau Anggota. Semua panel memakai data asli yang tersinkronisasi.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('users')}
+                  className="md:hidden self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Kembali ke Super Admin</span>
+                </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs w-full sm:w-auto">
                   <button
-                    onClick={() => setSimulatedRole('kadiv')}
-                    className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer flex items-center gap-1 ${
-                      simulatedRole === 'kadiv'
+                    type="button"
+                    onClick={() => setPanelRole('bph')}
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      panelRole === 'bph'
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>BPH</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanelRole('kadiv')}
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      panelRole === 'kadiv'
                         ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black shadow-xs'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    <span>Kepala Divisi</span>
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>Kadiv</span>
                   </button>
                   <button
-                    onClick={() => setSimulatedRole('member')}
-                    className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer flex items-center gap-1 ${
-                      simulatedRole === 'member'
-                        ? 'bg-blue-600 text-white font-black shadow-xs'
+                    type="button"
+                    onClick={() => setPanelRole('member')}
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      panelRole === 'member'
+                        ? 'bg-blue-600 text-white shadow-xs'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     <User className="w-3.5 h-3.5" />
-                    <span>Anggota Biasa</span>
+                    <span>Anggota</span>
                   </button>
                 </div>
 
-                <select
-                  value={simulatedDivision}
-                  onChange={(e) => setSimulatedDivision(e.target.value as Division)}
-                  className="w-full sm:w-auto px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold text-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
-                >
-                  <option value="Publikasi dan Sosialisasi">Divisi Publikasi & Sosialisasi</option>
-                  <option value="Lingkungan Hidup">Divisi Lingkungan Hidup</option>
-                  <option value="Pendidikan">Divisi Pendidikan</option>
-                  <option value="Pengabdian Masyarakat">Divisi Pengabdian Masyarakat</option>
-                  <option value="Kewirausahaan">Divisi Kewirausahaan</option>
-                  <option value="BPH">Divisi BPH</option>
-                </select>
+                {panelRole !== 'bph' && (
+                  <select
+                    value={simulatedDivision}
+                    onChange={(e) => setSimulatedDivision(e.target.value as Division)}
+                    className="w-full sm:w-auto px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold text-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
+                  >
+                    <option value="Publikasi dan Sosialisasi">Divisi Publikasi & Sosialisasi</option>
+                    <option value="Lingkungan Hidup">Divisi Lingkungan Hidup</option>
+                    <option value="Pendidikan">Divisi Pendidikan</option>
+                    <option value="Pengabdian Masyarakat">Divisi Pengabdian Masyarakat</option>
+                    <option value="Kewirausahaan">Divisi Kewirausahaan</option>
+                  </select>
+                )}
               </div>
             </div>
 
-            <div className="bg-slate-50 text-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-200">
-              <DashboardPage
-                user={simulatedUser}
-                onLogout={onLogout}
-              />
+            <div className="bg-white text-slate-900 rounded-3xl overflow-hidden shadow-2xl">
+              {panelRole === 'bph' ? (
+                <AdminDashboardPage
+                  key={`panel-bph-${simulatedDivision}`}
+                  user={panelSimulatedUser}
+                  onLogout={onLogout}
+                />
+              ) : (
+                <DashboardPage
+                  key={`panel-${panelRole}-${simulatedDivision}`}
+                  user={panelSimulatedUser}
+                  onLogout={onLogout}
+                />
+              )}
             </div>
           </div>
         )}
@@ -1672,12 +1751,12 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     Pengaturan Bobot Poin Presensi Kegiatan & Delegasi BI
                   </h3>
                   <p className="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                    Ubah bobot reward poin presensi secara terpusat. Nilai yang disetel di sini langsung berlaku pada tombol delegasi anggota di mobile, agenda baru, serta persetujuan BPH.
+                    Ubah bobot reward poin presensi secara terpusat. Nilai yang disetel di sini langsung berlaku pada tombol delegasi anggota di mobile, agenda baru, izin/sakit, serta persetujuan BPH.
                   </p>
                 </div>
               </div>
 
-              <form onSubmit={handleSaveGlobalPointSettings} className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <form onSubmit={handleSaveGlobalPointSettings} className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                 <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
                   <label className="text-xs font-black text-amber-400 uppercase flex items-center justify-between">
                     <span>Poin Presensi Tugas Delegasi BI</span>
@@ -1702,7 +1781,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
                 <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
                   <label className="text-xs font-black text-blue-400 uppercase flex items-center justify-between">
-                    <span>Default Poin Presensi Agenda Biasa / Proker</span>
+                    <span>Poin Hadir per Agenda</span>
                     <span className="text-[10px] text-slate-500">Maks. 100</span>
                   </label>
                   <div className="flex items-center gap-2">
@@ -1718,7 +1797,29 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     <span className="text-xs font-bold text-slate-400">Poin</span>
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    Nilai default saat panitia BPH membuat agenda kegiatan / seminar baru.
+                    Nilai default kehadiran saat panitia BPH membuat agenda kegiatan / seminar baru.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                  <label className="text-xs font-black text-emerald-400 uppercase flex items-center justify-between">
+                    <span>Poin Izin / Sakit</span>
+                    <span className="text-[10px] text-slate-500">Maks. 100</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      required
+                      value={izinSakitPointsInput}
+                      onChange={(e) => setIzinSakitPointsInput(Number(e.target.value))}
+                      className="w-full px-3.5 py-2 text-sm bg-slate-900 border border-slate-700 rounded-xl text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                    />
+                    <span className="text-xs font-bold text-slate-400">Poin</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Nilai reward untuk izin resmi maupun sakit yang telah disetujui / dicatat BPH.
                   </p>
                 </div>
 
@@ -1879,7 +1980,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   Log Riwayat Aktivitas & Keamanan SIMAK GENBI
                 </h2>
                 <p className="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                  Seluruh perubahan hak akses, penetapan periode, persetujuan tugas delegasi (+30 Poin), serta perubahan PIN terekam permanen demi akuntabilitas laporan ke Bank Indonesia.
+                  Seluruh perubahan hak akses, penetapan periode, persetujuan tugas delegasi (+{pointSettings.delegasiPoints} Poin), serta perubahan PIN terekam permanen demi akuntabilitas laporan ke Bank Indonesia.
                 </p>
               </div>
 
@@ -2063,43 +2164,45 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
       {/* Footer Hak Cipta SIMAK GenBI & PD-Dev */}
       <Footer className="border-t-blue-900/40 bg-slate-900/90 text-slate-300" />
 
-      <MobileBottomNav
-        activeId={['simulator', 'system', 'mubes-awards'].includes(activeTab) ? 'more' : activeTab}
-        ariaLabel="Navigasi superadmin"
-        items={[
-          {
-            id: 'users',
-            label: 'Pengguna',
-            icon: User,
-            onSelect: () => setActiveTab('users'),
-          },
-          {
-            id: 'periods',
-            label: 'Periode',
-            icon: Database,
-            onSelect: () => setActiveTab('periods'),
-          },
-          {
-            id: 'bph-panel',
-            label: 'Operasional',
-            icon: Shield,
-            onSelect: () => setActiveTab('bph-panel'),
-          },
-          {
-            id: 'audit',
-            label: 'Aktivitas',
-            icon: Search,
-            badge: auditLogs.length,
-            onSelect: () => setActiveTab('audit'),
-          },
-          {
-            id: 'more',
-            label: 'Lainnya',
-            icon: Settings,
-            onSelect: () => setActiveTab('system'),
-          },
-        ]}
-      />
+      {activeTab !== 'bph-panel' && (
+        <MobileBottomNav
+          activeId={['system', 'mubes-awards'].includes(activeTab) ? 'more' : activeTab}
+          ariaLabel="Navigasi superadmin"
+          items={[
+            {
+              id: 'users',
+              label: 'Pengguna',
+              icon: User,
+              onSelect: () => setActiveTab('users'),
+            },
+            {
+              id: 'periods',
+              label: 'Periode',
+              icon: Database,
+              onSelect: () => setActiveTab('periods'),
+            },
+            {
+              id: 'bph-panel',
+              label: 'Operasional',
+              icon: Shield,
+              onSelect: () => setActiveTab('bph-panel'),
+            },
+            {
+              id: 'audit',
+              label: 'Aktivitas',
+              icon: Search,
+              badge: auditLogs.length,
+              onSelect: () => setActiveTab('audit'),
+            },
+            {
+              id: 'more',
+              label: 'Lainnya',
+              icon: Settings,
+              onSelect: () => setActiveTab('system'),
+            },
+          ]}
+        />
+      )}
 
       {/* MODAL CRUD PERIODE KEPENGURUSAN */}
       {showPeriodModal && (

@@ -47,7 +47,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import html2canvas from 'html2canvas-pro';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60, DEFAULT_SEEDED_ATTENDANCES_60, DEFAULT_EVALUATIONS_60, computeEvaluationPredicate } from '../lib/defaultRoster';
-import { evaluationRank } from '../lib/evaluationRules';
+import { compareEvaluationRanking, evaluationRank } from '../lib/evaluationRules';
 import { serverAttendanceEnabled, submitServerAttendance } from '../lib/serverAttendance';
 import { resolveUserJabatan } from '../lib/roleMaster';
 import { uploadProofToGDrive } from '../lib/gdrive';
@@ -56,6 +56,7 @@ import { formatDateTimeWIB } from '../lib/dateUtils';
 import { changeUserPin } from '../lib/authSecurity';
 import { Footer } from '../components/Footer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
+import { PaginationControls } from '../components/PaginationControls';
 import {
   isPushNotificationEnabled,
   requestNotificationPermission,
@@ -85,6 +86,7 @@ import {
   flushOfflineQueue,
 } from '../lib/offlineQueue';
 import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettings';
+import { computeEvaluationTotals, filterEvaluationEvents } from '../lib/evaluationCalc';
 import { getActivePeriod, AcademicPeriod } from '../lib/periodSync';
 import type { Event as EventType, MemberEvaluation, EvaluationPredicate, Role } from '../types/database';
 
@@ -346,7 +348,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     } catch {}
     return DEFAULT_SAMPLE_LEADERBOARD.filter((m) => !isSuperAdminAccount(m));
   });
+  const pendingAgendaCount = filterEvaluationEvents(events).filter(
+    (ev: any) =>
+      ev.is_active &&
+      !attendances.some(
+        (att) =>
+          att.event_id === ev.id ||
+          (att.event_title &&
+            String(att.event_title).trim().toLowerCase() ===
+              String(ev.title || '').trim().toLowerCase())
+      )
+  ).length;
   const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
+  const freshEvaluationUserIdRef = useRef<string | null>(null);
 
   const [evaluation, setEvaluation] = useState<MemberEvaluation>(() => {
     try {
@@ -398,6 +412,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   );
   const [selectedLeaderboardDivision, setSelectedLeaderboardDivision] = useState<string>('Semua');
   const [leaderboardSortOrder, setLeaderboardSortOrder] = useState<'highest' | 'lowest'>('highest');
+  const [leaderboardPage, setLeaderboardPage] = useState(1);
   const [awardsState, setAwardsState] = useState(() => getMubesAwardsState());
   const [pointSettings, setPointSettings] = useState(() => getPointSettings());
   const [currentPeriod, setCurrentPeriod] = useState<AcademicPeriod>(() => getActivePeriod());
@@ -420,6 +435,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   useEffect(() => {
     setHistoryPage(1);
   }, [attendances.length]);
+
+  useEffect(() => {
+    setLeaderboardPage(1);
+  }, [selectedLeaderboardDivision, leaderboardSortOrder, leaderboard.length]);
 
   useEffect(() => {
     const handleSyncPeriod = () => {
@@ -1246,29 +1265,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         if (supaAtts && supaAtts.length > 0) {
           for (const sa of supaAtts as any[]) {
             if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
-            if (
-              !String(sa.id || '').startsWith('seed-') &&
-              !String(sa.event_id || '').startsWith('bph-nilai-seed-') &&
-              String(sa.scanned_at || '') < '2026-11-30T07:00:00'
-            ) {
-              continue;
-            }
             if (!localAllAtt.some((la) => la.id === sa.id || (la.user_id === sa.user_id && la.event_id === sa.event_id))) {
               localAllAtt.push(sa);
             }
           }
-          localAllAtt = filterDeletedAttendances(
-        localAllAtt.filter((a: any) => {
-          if (
-            !String(a.id || '').startsWith('seed-') &&
-            !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-            String(a.scanned_at || '') < '2026-11-30T07:00:00'
-          ) {
-            return false;
-          }
-          return true;
-        })
-      );
         }
       } catch {}
 
@@ -1284,18 +1284,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           localAllAtt.push(sa);
         }
       }
-      localAllAtt = filterDeletedAttendances(
-        localAllAtt.filter((a: any) => {
-          if (
-            !String(a.id || '').startsWith('seed-') &&
-            !String(a.event_id || '').startsWith('bph-nilai-seed-') &&
-            String(a.scanned_at || '') < '2026-11-30T07:00:00'
-          ) {
-            return false;
-          }
-          return true;
-        })
-      );
+      localAllAtt = filterDeletedAttendances(localAllAtt);
 
       let eventOverridesForLb: Record<string, any> = {};
       try {
@@ -1330,19 +1319,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           for (const ev of latestDbEvents as any[]) addEventToPool(ev, true);
         }
       } catch {}
-      const activeEvList = filterDeletedEvents(
-        Array.from(eventPool.values()).filter((ev: any) => {
-          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
-          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
-          return true;
-        })
+      try {
+        const cloudEventsForLb = await fetchEventsCloud();
+        if (cloudEventsForLb && cloudEventsForLb.length > 0) {
+          for (const ce of cloudEventsForLb) addEventToPool(ce, true);
+        }
+      } catch {}
+      const activeEvList = filterEvaluationEvents(
+        filterDeletedEvents(Array.from(eventPool.values()))
       );
-      const eventMap = new Map(activeEvList.map((ev) => [ev.id, ev]));
-      const eventByTitleMap = new Map(
-        activeEvList.map((ev) => [ev.title.trim().toLowerCase(), ev])
-      );
-      const validEventIds = new Set(activeEvList.map((ev) => ev.id));
-      const totalAgendaCount = Math.max(1, activeEvList.length);
 
       const finalLb = applyEvaluationsOverrides(applyOverrides(mapped))
         .filter((m) => !isSuperAdminAccount(m))
@@ -1354,89 +1339,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               a.user_id === m.user_id ||
               (cleanNpm && normalizeStudentId(a.npm || a.nim || a.member_npm) === cleanNpm)
           );
-          const eventAtts = allUserAtts.filter((a) => {
-            if (String(a.event_id || '').startsWith('bph-nilai-')) return false;
-            if (validEventIds.size === 0 || validEventIds.has(a.event_id) || a.status === 'delegasi') return true;
-            return Boolean(a.event_title && eventByTitleMap.has(String(a.event_title).trim().toLowerCase()));
-          });
-          const bonusAtts = allUserAtts.filter((a) => String(a.event_id || '').startsWith('bph-nilai-'));
-
-          if (activeEvList.length > 0) {
-            const uniqueByEvent = new Map<string, any>();
-            for (const a of eventAtts) {
-              const matchedEv =
-                eventMap.get(a.event_id) ||
-                (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-              const dedupKey = matchedEv?.id || a.event_id;
-              if (!uniqueByEvent.has(dedupKey)) uniqueByEvent.set(dedupKey, a);
-            }
-            let rSeluruhHadir = 0;
-            let rIzin = 0;
-            let rSakit = 0;
-            let rDelegasi = 0;
-            let rKeaktifan = 0;
-            let rAlfa = 0;
-            let rPoints = 0;
-            const pSettings = getPointSettings();
-            const izinSakitPts = pSettings.izinSakitPoints ?? 30;
-            uniqueByEvent.forEach((a) => {
-              if (a.status === 'alfa') {
-                rAlfa += 1;
-              } else if (a.verified) {
-                if (a.status === 'izin') {
-                  rIzin += 1;
-                  rPoints += izinSakitPts;
-                } else if (a.status === 'sakit') {
-                  rSakit += 1;
-                  rPoints += izinSakitPts;
-                } else if (a.status === 'delegasi') {
-                  rDelegasi += 1;
-                  const evObj =
-                    eventMap.get(a.event_id) ||
-                    (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                  const pts = Number(evObj?.points ?? a.event_points ?? pSettings.delegasiPoints);
-                  rPoints += pts;
-                } else if (a.status === 'hadir') {
-                  rSeluruhHadir += 1;
-                  const evObj =
-                    eventMap.get(a.event_id) ||
-                    (a.event_title ? eventByTitleMap.get(String(a.event_title).trim().toLowerCase()) : undefined);
-                  const pts = Number(evObj?.points ?? a.event_points ?? pSettings.defaultEventPoints);
-                  rPoints += pts;
-                }
-              }
-            });
-            const uniqueBonus = new Map<string, any>();
-            for (const b of bonusAtts) {
-              const bKey = b.id || b.event_id;
-              if (bKey && !uniqueBonus.has(bKey)) uniqueBonus.set(bKey, b);
-            }
-            uniqueBonus.forEach((b) => {
-              rKeaktifan += 1;
-              rPoints += Number(b.event_points ?? 100);
-            });
-            rPoints = Math.max(0, rPoints);
-
-            const rHadir = rSeluruhHadir + rDelegasi;
-            const rPct = Math.min(100, Math.round((rHadir / totalAgendaCount) * 100));
-            const rPred: EvaluationPredicate = computeEvaluationPredicate(rPoints, rPct);
-            return {
-              ...m,
-              total_points: rPoints,
-              total_hadir: rHadir,
-              total_izin: rIzin,
-              total_sakit: rSakit,
-              total_alfa: rAlfa,
-              seluruh_hadir: rSeluruhHadir,
-              delegasi_count: rDelegasi,
-              keaktifan_count: rKeaktifan,
-              attendance_percentage: rPct,
-              predicate: rPred,
-            };
-          }
-          return m;
+          const totals = computeEvaluationTotals(
+            activeEvList,
+            allUserAtts,
+            getPointSettings()
+          );
+          return {
+            ...m,
+            ...totals,
+          };
         })
-        .sort((a, b) => b.total_points - a.total_points);
+        .sort(compareEvaluationRanking);
       setLeaderboard(finalLb);
       localStorage.setItem('simak_leaderboard_cache', JSON.stringify(finalLb));
 
@@ -1448,6 +1361,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           (cleanMyNpm && normalizeStudentId(m.npm || m.nim) === cleanMyNpm)
       );
       if (myFreshEval) {
+        freshEvaluationUserIdRef.current = user.id;
         setEvaluation(myFreshEval);
         try {
           localStorage.setItem('simak_eval_' + user.id, JSON.stringify(myFreshEval));
@@ -1489,6 +1403,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // 2. Fetch Evaluasi Keaktifan secara independen (Supabase View + Local Persistence + Overrides)
   const fetchEvaluation = async () => {
+    if (freshEvaluationUserIdRef.current === user.id) return;
     let localOverride: any = null;
     try {
       const rawOv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
@@ -1512,6 +1427,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         .eq('user_id', user.id)
         .maybeSingle();
 
+      if (freshEvaluationUserIdRef.current === user.id) return;
       const ev = evalData as any;
       if (ev) {
         let loadedEval: MemberEvaluation = {
@@ -1567,6 +1483,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         }
       }
     } catch {
+      if (freshEvaluationUserIdRef.current === user.id) return;
       if (localOverride) {
         const safeOverride = sanitizeMemberIdentity(localOverride);
         setEvaluation(safeOverride);
@@ -1790,6 +1707,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             .map((e: any) => [e.id, normalizeBphEvent(e)])
         );
 
+        const pointSettingsNow = getPointSettings();
+        const izinSakitPts = pointSettingsNow.izinSakitPoints ?? 30;
         const enriched: AttendanceRecord[] = listToEnrich
           .filter((a: any) => {
             const dbEv: any = eventMap.get(a.event_id);
@@ -1804,19 +1723,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             const seedMatch = DEFAULT_SEEDED_ATTENDANCES_60.find((s) => s.id === a.id || s.event_id === a.event_id);
             const fallbackPoints =
               a.status === 'izin' || a.status === 'sakit'
-                ? 30
+                ? izinSakitPts
                 : a.status === 'alfa'
                 ? 0
-                : 100;
+                : pointSettingsNow.defaultEventPoints;
             const rawPts = Number(ev?.points ?? a.event_points ?? seedMatch?.event_points ?? fallbackPoints);
             const finalPts =
               a.status === 'izin' || a.status === 'sakit'
-                ? 30
+                ? izinSakitPts
                 : a.status === 'alfa'
                 ? 0
-                : rawPts < 50
-                ? 100
-                : rawPts;
+                : rawPts > 0
+                ? rawPts
+                : pointSettingsNow.defaultEventPoints;
             return {
               id: a.id,
               event_id: a.event_id,
@@ -1834,10 +1753,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         localStorage.setItem('simak_attendances_' + user.id, JSON.stringify(enriched));
       } else {
         const cleanUserNpm = normalizeStudentId(user.npm || user.nim || '');
+        const seedPointSettings = getPointSettings();
+        const seedIzinPts = seedPointSettings.izinSakitPoints ?? 30;
         const seededUserAtts = DEFAULT_SEEDED_ATTENDANCES_60
           .filter((a) => a.user_id === user.id || (cleanUserNpm && a.npm === cleanUserNpm))
           .map((a) => {
             const ev = events.find((e) => e.id === a.event_id) || DEFAULT_SAMPLE_EVENTS.find((e) => e.id === a.event_id);
+            const isIzinSakit = a.status === 'izin' || a.status === 'sakit';
             return {
               id: a.id,
               event_id: a.event_id,
@@ -1846,7 +1768,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               verified: a.verified,
               scanned_at: a.scanned_at,
               event_title: ev?.title || a.event_title || 'Agenda Kegiatan GenBI',
-              event_points: ev?.points || a.event_points || 100,
+              event_points: isIzinSakit
+                ? seedIzinPts
+                : ev?.points || a.event_points || seedPointSettings.defaultEventPoints,
               event_date: ev?.event_date || a.scanned_at,
               event_category: ev?.category || (String(a.event_id || '').startsWith('bph-nilai-') ? 'Keaktifan' : 'Proker'),
             };
@@ -2117,88 +2041,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Sinkronkan jumlah Hadir, Izin Resmi, Alfa & Persentase Kehadiran secara akurat dari agenda + riwayat nyata
   useEffect(() => {
-    if (events.length === 0) return;
+    const activeEvents = filterEvaluationEvents(events);
+    if (activeEvents.length === 0) return;
 
-    const eventMap = new Map(events.map((ev) => [ev.id, ev]));
-    const eventByTitleMap = new Map(
-      events.map((ev) => [ev.title.trim().toLowerCase(), ev])
-    );
-    const uniqueByEvent = new Map<string, AttendanceRecord>();
-    let bonusPoints = 0;
-    for (const att of attendances) {
-      if (!att.event_id) continue;
-      if (String(att.event_id).startsWith('bph-nilai-')) {
-        bonusPoints += Number(att.event_points ?? 0);
-        continue;
-      }
-      const matchedEv =
-        eventMap.get(att.event_id) ||
-        (att.event_title ? eventByTitleMap.get(att.event_title.trim().toLowerCase()) : undefined);
-      if (!matchedEv && att.status !== 'delegasi') continue;
-      const dedupKey = matchedEv?.id || att.event_id;
-      if (!uniqueByEvent.has(dedupKey)) {
-        uniqueByEvent.set(dedupKey, att);
-      }
-    }
-
-    let realHadir = 0;
-    let realIzin = 0;
-    let realSakit = 0;
-    let realAlfa = 0;
-    let realPoints = bonusPoints;
-    const pSettings = getPointSettings();
-    const izinSakitPts = pSettings.izinSakitPoints ?? 30;
-    uniqueByEvent.forEach((att) => {
-      if (att.status === 'alfa') {
-        realAlfa += 1;
-      } else if (att.verified) {
-        if (att.status === 'izin') {
-          realIzin += 1;
-          realPoints += izinSakitPts;
-        } else if (att.status === 'sakit') {
-          realSakit += 1;
-          realPoints += izinSakitPts;
-        } else if (att.status === 'hadir' || att.status === 'delegasi') {
-          realHadir += 1;
-          const evObj =
-            eventMap.get(att.event_id) ||
-            (att.event_title ? eventByTitleMap.get(att.event_title.trim().toLowerCase()) : undefined);
-          realPoints += Number(
-            evObj?.points ??
-              att.event_points ??
-              (att.status === 'delegasi' ? getPointSettings().delegasiPoints : getPointSettings().defaultEventPoints)
-          );
-        }
-      }
-    });
-    realPoints = Math.max(0, realPoints);
-
-    const realPercentage = Math.min(100, Math.round((realHadir / Math.max(1, events.length)) * 100));
+    const totals = computeEvaluationTotals(activeEvents, attendances, pointSettings);
 
     setEvaluation((prev) => {
-      const nextPoints = attendances.length > 0 ? realPoints : prev.total_points;
-      const realPredicate: EvaluationPredicate = computeEvaluationPredicate(nextPoints, realPercentage);
-
       if (
-        prev.total_points === nextPoints &&
-        prev.total_hadir === realHadir &&
-        prev.total_izin === realIzin &&
-        prev.total_sakit === realSakit &&
-        prev.total_alfa === realAlfa &&
-        prev.attendance_percentage === realPercentage &&
-        prev.predicate === realPredicate
+        prev.total_points === totals.total_points &&
+        prev.total_hadir === totals.total_hadir &&
+        prev.total_izin === totals.total_izin &&
+        prev.total_sakit === totals.total_sakit &&
+        prev.total_alfa === totals.total_alfa &&
+        prev.attendance_percentage === totals.attendance_percentage &&
+        prev.predicate === totals.predicate
       ) {
         return prev;
       }
       const nextEval: MemberEvaluation = {
         ...prev,
-        total_points: nextPoints,
-        total_hadir: realHadir,
-        total_izin: realIzin,
-        total_sakit: realSakit,
-        total_alfa: realAlfa,
-        attendance_percentage: realPercentage,
-        predicate: realPredicate,
+        ...totals,
       };
       try {
         localStorage.setItem('simak_eval_' + user.id, JSON.stringify(nextEval));
@@ -2214,28 +2076,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             item.user_id === user.id ||
             (myCleanNpm && normalizeStudentId(item.npm || item.nim) === myCleanNpm);
           if (!isMe) return item;
-          const nextPoints = attendances.length > 0 ? realPoints : item.total_points;
-          const rPred: EvaluationPredicate = computeEvaluationPredicate(nextPoints, realPercentage);
           return {
             ...item,
-            total_points: nextPoints,
-            total_hadir: realHadir,
-            total_izin: realIzin,
-            total_alfa: realAlfa,
-            attendance_percentage: realPercentage,
-            predicate: rPred,
+            ...totals,
           };
         })
-        .sort((a, b) => b.total_points - a.total_points)
+        .sort(compareEvaluationRanking)
     );
-  }, [events, attendances, user.id]);
+  }, [events, attendances, pointSettings, user.id, user.npm, user.nim, profile.npm]);
 
   // Sinkronkan ulang seluruh klasemen 60 anggota ketika daftar agenda aktif selesai dimuat
   useEffect(() => {
     if (events.length > 0) {
       fetchLeaderboard();
     }
-  }, [events.length]);
+  }, [events.length, pointSettings]);
 
   // Handler Sinkronisasi Manual Antrean Offline
   const handleManualSyncQueue = async () => {
@@ -4242,7 +4097,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       {effectiveDivision === 'Semua' && divisionMembers.length >= 3 && (() => {
                         const topThree = divisionMembers
                           .slice()
-                          .sort((a, b) => b.total_points - a.total_points)
+                          .sort(compareEvaluationRanking)
                           .slice(0, 3);
                         if (topThree.some((member, index) => evaluationRank(member.total_points, rankedMembers) !== index + 1) ||
                             rankedMembers.filter((member) => member.total_points === topThree[2].total_points).length > 1) {
@@ -4434,11 +4289,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       {(() => {
                         const filtered = divisionMembers
                           .slice()
-                          .sort((a, b) =>
-                            leaderboardSortOrder === 'highest'
-                              ? b.total_points - a.total_points
-                              : a.total_points - b.total_points
-                          );
+                          .sort((a, b) => {
+                            const diff =
+                              leaderboardSortOrder === 'highest'
+                                ? compareEvaluationRanking(a, b)
+                                : compareEvaluationRanking(b, a);
+                            return diff;
+                          });
 
                         if (filtered.length === 0) {
                           return (
@@ -4448,9 +4305,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           );
                         }
 
+                        const totalLeaderboardPages = Math.max(1, Math.ceil(filtered.length / 10));
+                        const safeLeaderboardPage = Math.min(leaderboardPage, totalLeaderboardPages);
+                        const paginatedLeaderboard = filtered.slice(
+                          (safeLeaderboardPage - 1) * 10,
+                          safeLeaderboardPage * 10
+                        );
+
                         return (
                           <div className="space-y-2">
-                            {filtered.map((member) => {
+                            {paginatedLeaderboard.map((member) => {
                               const isCurrentUser = member.user_id === user.id;
                               const rankNumber = evaluationRank(member.total_points, rankedMembers);
 
@@ -4544,6 +4408,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 </div>
                               );
                             })}
+                            <PaginationControls
+                              page={safeLeaderboardPage}
+                              totalPages={totalLeaderboardPages}
+                              onPageChange={setLeaderboardPage}
+                              className="mt-3"
+                            />
                           </div>
                         );
                       })()}
@@ -4669,7 +4539,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             id: 'events',
             label: 'Agenda',
             icon: CalendarDays,
-            badge: events.filter((event) => event.is_active).length,
+            badge: pendingAgendaCount,
             onSelect: () => {
               setActiveTab('events');
               setAgendaPage(1);
@@ -5127,7 +4997,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      Izin (+30 Poin)
+                      Izin (+{pointSettings.izinSakitPoints ?? 30} Poin)
                     </button>
                     <button
                       type="button"
@@ -5141,7 +5011,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      Sakit (+30 Poin)
+                      Sakit (+{pointSettings.izinSakitPoints ?? 30} Poin)
                     </button>
                   </div>
                 </div>

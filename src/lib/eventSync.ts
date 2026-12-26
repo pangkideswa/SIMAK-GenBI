@@ -185,12 +185,20 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
     };
 
     const runSave = async (payloadToSend: any) => {
-      if (eventPayload.id && !eventPayload.id.startsWith('evt-') && !eventPayload.id.startsWith('demo-')) {
-        return (supabase.from('events') as any)
+      if (eventPayload.id) {
+        const updateRes = await (supabase.from('events') as any)
           .update(payloadToSend)
           .eq('id', eventPayload.id)
           .select()
           .maybeSingle();
+        if (!updateRes.error && updateRes.data) return updateRes;
+        if (eventPayload.id.startsWith('evt-') || eventPayload.id.startsWith('demo-')) {
+          return (supabase.from('events') as any)
+            .insert(payloadToSend)
+            .select()
+            .maybeSingle();
+        }
+        return updateRes;
       }
       return (supabase.from('events') as any)
         .insert(payloadToSend)
@@ -213,6 +221,11 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
         const raw = localStorage.getItem(EVENTS_OVERRIDES_KEY);
         const overrides = raw ? JSON.parse(raw) : {};
         delete overrides[eventId];
+        overrides[savedEvent.id] = savedEvent;
+        localStorage.setItem(EVENTS_OVERRIDES_KEY, JSON.stringify(overrides));
+      } else {
+        const raw = localStorage.getItem(EVENTS_OVERRIDES_KEY);
+        const overrides = raw ? JSON.parse(raw) : {};
         overrides[savedEvent.id] = savedEvent;
         localStorage.setItem(EVENTS_OVERRIDES_KEY, JSON.stringify(overrides));
       }

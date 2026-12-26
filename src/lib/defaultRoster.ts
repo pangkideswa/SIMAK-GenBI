@@ -1,6 +1,6 @@
 import { Division, Role } from '../types/database';
 import { EXCEL_EVENT_MATRIX } from './excelEventMatrix';
-import { computeEvaluationPredicate } from './evaluationRules';
+import { compareEvaluationRanking, computeEvaluationPredicate } from './evaluationRules';
 export { computeEvaluationPredicate } from './evaluationRules';
 
 export interface SeedMember {
@@ -293,4 +293,4 @@ export const DEFAULT_EVALUATIONS_60 = DEFAULT_ROSTER_60.map((m) => {
     attendance_percentage,
     predicate,
   };
-}).sort((a, b) => b.total_points - a.total_points);
+}).sort(compareEvaluationRanking);

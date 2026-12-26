@@ -50,6 +50,7 @@ interface MubesAwardsManagerProps {
     points?: number;
   }>;
   onToast?: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
+  readOnly?: boolean;
 }
 
 const DEFAULT_FALLBACK_BPH: BphCandidateItem[] = [
@@ -61,6 +62,7 @@ const DEFAULT_FALLBACK_BPH: BphCandidateItem[] = [
 export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
   members = [],
   onToast,
+  readOnly = false,
 }) => {
   const [awardsState, setAwardsState] = useState<MubesAwardsState>(() => getMubesAwardsState());
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
@@ -137,6 +139,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
   };
 
   const handleOpenEdit = (catId: string) => {
+    if (readOnly) return;
     const currentWinner = winnersMap[catId];
     setEditingCategory(catId);
     setWinnerName(currentWinner?.winnerName || '');
@@ -192,10 +195,12 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-              Sidang &amp; Kurasi Reward Mubes (Annual Awards)
+              {readOnly ? 'Hall of Fame Reward Mubes (Annual Awards)' : 'Sidang & Kurasi Reward Mubes (Annual Awards)'}
             </h2>
             <p className="text-xs text-slate-300 max-w-xl">
-              Pusat penetapan 8 penghargaan resmi akhir kepengurusan. Anda dapat membuka Voting BPH terlebih dahulu saat Mubes berlangsung, lalu menerbitkan Hall of Fame ketika hasilnya siap diumumkan.
+              {readOnly
+                ? 'Tampilan hasil penghargaan akhir kepengurusan. Pengelolaan dan publikasi hadiah hanya dapat dilakukan oleh BPH.'
+                : 'Pusat penetapan 8 penghargaan resmi akhir kepengurusan. Anda dapat membuka Voting BPH terlebih dahulu saat Mubes berlangsung, lalu menerbitkan Hall of Fame ketika hasilnya siap diumumkan.'}
             </p>
           </div>
 
@@ -222,7 +227,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
               </div>
             </div>
 
-            {safeState.isPublished ? (
+            {!readOnly && (safeState.isPublished ? (
               <button
                 type="button"
                 onClick={() => handlePublishAction(false, false)}
@@ -301,12 +306,23 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                   </div>
                 )}
               </div>
-            )}
+            ))}
           </div>
         </div>
       </div>
 
+      {readOnly && !safeState.isPublished && (
+        <div className="bg-amber-50 border border-amber-200 rounded-3xl p-6 text-center space-y-2">
+          <Lock className="w-8 h-8 text-amber-600 mx-auto" />
+          <h3 className="text-sm font-black text-amber-900">Penghargaan Belum Diterbitkan</h3>
+          <p className="text-xs text-amber-800/80 max-w-md mx-auto">
+            Rekap voting dan daftar pemenang Reward Mubes masih dalam kurasi BPH. Hall of Fame akan tampil setelah diterbitkan.
+          </p>
+        </div>
+      )}
+
       {/* Rekap Perolehan Suara E-Voting BPH Terbaik */}
+      {(!readOnly || safeState.isPublished) && (
       <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -323,7 +339,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
             </div>
           </div>
 
-          {voterList.length > 0 && (
+          {!readOnly && voterList.length > 0 && (
             <button
               type="button"
               onClick={async () => {
@@ -389,8 +405,10 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Grid 8 Kartu Kategori Reward Mubes */}
+      {(!readOnly || safeState.isPublished) && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {MUBES_AWARD_CATEGORIES.map((cat, idx) => {
           const winner = winnersMap[cat.id] || DEFAULT_MUBES_AWARDS.winners[cat.id];
@@ -412,6 +430,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                   </div>
                 </div>
 
+                {!readOnly && (
                 <button
                   onClick={() => handleOpenEdit(cat.id)}
                   className="p-2 rounded-xl text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition cursor-pointer"
@@ -419,6 +438,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                 >
                   <Pencil className="w-4 h-4" />
                 </button>
+                )}
               </div>
 
               {/* Box Pemenang Terpilih */}
@@ -457,9 +477,10 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
           );
         })}
       </div>
+      )}
 
       {/* Modal Dialog Edit / Tetapkan Pemenang */}
-      {editingCategory && (
+      {!readOnly && editingCategory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
             <button

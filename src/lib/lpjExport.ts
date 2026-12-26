@@ -1,5 +1,5 @@
 import XLSX from 'xlsx-js-style';
-import { evaluationRank } from './evaluationRules';
+import { compareEvaluationRanking, evaluationRank } from './evaluationRules';
 import {
   DEFAULT_ROSTER_60,
   DEFAULT_SEEDED_ATTENDANCES_60,
@@ -305,12 +305,7 @@ export function exportLpjExcelWorkbook({
   });
 
   // Ranking descending untuk sheet RANKING & kolom RANK
-  const rankedList = [...evaluations].sort((a, b) => {
-    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
-    const aAct = (a.seluruh_hadir ?? a.total_hadir ?? 0) + (a.delegasi_count ?? 0) + (a.keaktifan_count ?? 0);
-    const bAct = (b.seluruh_hadir ?? b.total_hadir ?? 0) + (b.delegasi_count ?? 0) + (b.keaktifan_count ?? 0);
-    return bAct - aAct;
-  });
+  const rankedList = [...evaluations].sort(compareEvaluationRanking);
   const rankByNpm = new Map(
     rankedList.map((m) => [normalizeStudentId(m.npm || m.nim), evaluationRank(m.total_points, rankedList)])
   );
