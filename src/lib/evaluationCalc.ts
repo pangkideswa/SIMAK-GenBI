@@ -1,4 +1,4 @@
-import { computeEvaluationPredicate } from './evaluationRules';
+import { computeEvaluationPredicate } from './evaluationRules.ts';
 import type { EvaluationPredicate } from '../types/database';
 import type { PointSettings } from './pointSettings';
 
@@ -52,7 +52,6 @@ export function isEvaluationEvent(ev: any): boolean {
 export function filterEvaluationEvents(events: any[]): any[] {
   const seenIds = new Set<string>();
   const seenTokens = new Set<string>();
-  const seenTitles = new Set<string>();
   const result: any[] = [];
 
   for (const raw of events || []) {
@@ -60,13 +59,10 @@ export function filterEvaluationEvents(events: any[]): any[] {
     if (!isEvaluationEvent(ev)) continue;
     const id = String(ev.id || '').trim();
     const token = String(ev.qr_token || '').trim().toUpperCase();
-    const title = String(ev.title || '').trim().toLowerCase();
     if (id && seenIds.has(id)) continue;
     if (token && seenTokens.has(token)) continue;
-    if (title && seenTitles.has(title)) continue;
     if (id) seenIds.add(id);
     if (token) seenTokens.add(token);
-    if (title) seenTitles.add(title);
     result.push(ev);
   }
   return result;
@@ -93,28 +89,35 @@ export function isUserEvaluationAttendance(att: any): boolean {
   return true;
 }
 
-/**
- * Satu-satunya rumus resmi evaluasi anggota:
- * - Agenda non-sistem yang valid menjadi penyebut persentase kehadiran.
- * - Presensi hadir/delegasi/izin/sakit/alfa dihitung sekali per agenda (dedup).
- * - Poin hadir/delegasi selalu mengikuti bobot agenda terbaru (bukan snapshot lama).
- * - Poin izin/sakit selalu mengikuti pengaturan global terbaru.
- */
-export function computeEvaluationTotals(
-  eventsInput: any[],
-  attendancesInput: any[],
-  settings?: Partial<PointSettings>
-): EvaluationTotals {
+export function mergeServerAttendance(local: any[], server: any[]) {
+  const rows = new Map(local.map(row => [row.id, row]));
+  for (const row of server) {
+    if (!isUserEvaluationAttendance(row)) continue;
+    rows.set(row.id, { ...rows.get(row.id), ...row });
+  }
+  return Array.from(rows.values());
+}
+
+export function indexEvaluationEvents(eventsInput: any[]) {
   const events = filterEvaluationEvents(eventsInput);
   const eventMap = new Map<string, any>(events.map((ev) => [ev.id, ev]));
-  const eventByTitleMap = new Map<string, any>(
-    events.map((ev) => [String(ev.title || '').trim().toLowerCase(), ev])
-  );
+  // Only use a legacy title when it identifies exactly one event.
+  const eventByTitleMap = new Map<string, any>();
+  for (const ev of events) {
+    const title = String(ev.title || '').trim().toLowerCase();
+    if (title) eventByTitleMap.set(title, eventByTitleMap.has(title) ? null : ev);
+  }
+  const matchEvent = (eventId: string, eventTitle?: string) =>
+      eventMap.get(eventId) ||
+      (/^del-(bnsp|hiv|tot)-2026$/.test(eventId) && eventMap.get('evt-' + eventId)) ||
+      (eventTitle
+        ? eventByTitleMap.get(String(eventTitle).trim().toLowerCase())
+        : undefined);
+  return { events, eventMap, matchEvent };
+}
 
-  const izinSakitPoints = Number(settings?.izinSakitPoints ?? 30);
-  const defaultEventPoints = Number(settings?.defaultEventPoints ?? 100);
-  const delegasiPoints = Number(settings?.delegasiPoints ?? 100);
-
+export function resolveAttendance(eventsInput: any[], attendancesInput: any[]) {
+  const { events, eventMap, matchEvent } = indexEvaluationEvents(eventsInput);
   const uniqueByEvent = new Map<string, any>();
   const uniqueBonus = new Map<string, any>();
 
@@ -131,11 +134,7 @@ export function computeEvaluationTotals(
       continue;
     }
 
-    const matchedEv =
-      eventMap.get(eventId) ||
-      (att.event_title
-        ? eventByTitleMap.get(String(att.event_title).trim().toLowerCase())
-        : undefined);
+    const matchedEv = matchEvent(eventId, att.event_title);
     if (!matchedEv && att.status !== 'delegasi') continue;
 
     const dedupKey = matchedEv?.id || eventId;
@@ -145,6 +144,26 @@ export function computeEvaluationTotals(
     }
   }
 
+  return { events, eventMap, uniqueByEvent, uniqueBonus };
+}
+
+/**
+ * Satu-satunya rumus resmi evaluasi anggota:
+ * - Agenda non-sistem yang valid menjadi penyebut persentase kehadiran.
+ * - Presensi hadir/delegasi/izin/sakit/alfa dihitung sekali per agenda (dedup).
+ * - Poin hadir/delegasi selalu mengikuti bobot agenda terbaru (bukan snapshot lama).
+ * - Poin izin/sakit selalu mengikuti pengaturan global terbaru.
+ */
+export function computeEvaluationTotals(
+  eventsInput: any[],
+  attendancesInput: any[],
+  settings?: Partial<PointSettings>
+): EvaluationTotals {
+  const { events, eventMap, uniqueByEvent, uniqueBonus } = resolveAttendance(eventsInput, attendancesInput);
+  const izinSakitPoints = Number(settings?.izinSakitPoints ?? 30);
+  const defaultEventPoints = Number(settings?.defaultEventPoints ?? 100);
+  const delegasiPoints = Number(settings?.delegasiPoints ?? 100);
+
   let seluruhHadir = 0;
   let totalIzin = 0;
   let totalSakit = 0;
@@ -153,18 +172,14 @@ export function computeEvaluationTotals(
   let totalKeaktifan = 0;
   let totalPoints = 0;
 
-  uniqueByEvent.forEach((att) => {
+  uniqueByEvent.forEach((att, eventKey) => {
     if (att.status === 'alfa') {
       totalAlfa += 1;
       return;
     }
     if (!att.verified) return;
 
-    const matchedEv =
-      eventMap.get(String(att.event_id)) ||
-      (att.event_title
-        ? eventByTitleMap.get(String(att.event_title).trim().toLowerCase())
-        : undefined);
+    const matchedEv = eventMap.get(eventKey);
 
     if (att.status === 'izin') {
       totalIzin += 1;

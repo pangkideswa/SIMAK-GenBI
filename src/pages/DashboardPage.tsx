@@ -63,8 +63,8 @@ import {
   sendWebNotification,
   checkUpcomingAgendaReminders,
 } from '../lib/notificationService';
-import { filterDeletedAttendances, filterDeletedEvents, syncTombstonesFromCloud } from '../lib/eventSync';
-import { fetchEventsCloud, fetchEvaluationsCloud, initMeshSync } from '../lib/meshSync';
+import { filterDeletedAttendances, loadAgenda, syncTombstonesFromCloud } from '../lib/eventSync';
+import { fetchEvaluationsCloud, initMeshSync } from '../lib/meshSync';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../lib/rateLimiter';
 import {
   recordUnifiedAttendance,
@@ -86,7 +86,7 @@ import {
   flushOfflineQueue,
 } from '../lib/offlineQueue';
 import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettings';
-import { computeEvaluationTotals, filterEvaluationEvents } from '../lib/evaluationCalc';
+import { computeEvaluationTotals, filterEvaluationEvents, mergeServerAttendance, resolveAttendance } from '../lib/evaluationCalc';
 import { getActivePeriod, AcademicPeriod } from '../lib/periodSync';
 import type { Event as EventType, MemberEvaluation, EvaluationPredicate, Role } from '../types/database';
 
@@ -340,7 +340,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     return DEFAULT_SAMPLE_ATTENDANCES;
   });
 
-  const [leaderboard, setLeaderboard] = useState<MemberEvaluation[]>(() => {
+  const [cachedLeaderboard, setLeaderboard] = useState<MemberEvaluation[]>(() => {
     try {
       purgeSuperAdminFromCache();
       const saved = localStorage.getItem('simak_leaderboard_cache');
@@ -348,21 +348,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     } catch {}
     return DEFAULT_SAMPLE_LEADERBOARD.filter((m) => !isSuperAdminAccount(m));
   });
-  const pendingAgendaCount = filterEvaluationEvents(events).filter(
-    (ev: any) =>
-      ev.is_active &&
-      !attendances.some(
-        (att) =>
-          att.event_id === ev.id ||
-          (att.event_title &&
-            String(att.event_title).trim().toLowerCase() ===
-              String(ev.title || '').trim().toLowerCase())
-      )
+  const { events: agendaEvents, uniqueByEvent } = React.useMemo(
+    () => resolveAttendance(events, attendances), [events, attendances]
+  );
+  const pendingAgendaCount = agendaEvents.filter(
+    (ev) => ev.is_active && !uniqueByEvent.has(ev.id)
   ).length;
   const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
   const freshEvaluationUserIdRef = useRef<string | null>(null);
 
-  const [evaluation, setEvaluation] = useState<MemberEvaluation>(() => {
+  const [cachedEvaluation, setEvaluation] = useState<MemberEvaluation>(() => {
     try {
       const saved = localStorage.getItem('simak_eval_' + user.id);
       if (saved) return JSON.parse(saved);
@@ -394,9 +389,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   // Active Tab & Filter Leaderboard
   const [activeTab, setActiveTab] = useState<'events' | 'history' | 'leaderboard' | 'mubes-awards' | 'tiers'>('events');
   const [agendaPage, setAgendaPage] = useState(1);
-  const totalAgendaPages = Math.max(1, Math.ceil(events.length / 5));
+  const totalAgendaPages = Math.max(1, Math.ceil(agendaEvents.length / 5));
   const safeAgendaPage = Math.min(agendaPage, totalAgendaPages);
-  const paginatedEvents = events.slice(
+  const paginatedEvents = agendaEvents.slice(
     (safeAgendaPage - 1) * 5,
     safeAgendaPage * 5
   );
@@ -415,6 +410,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [leaderboardPage, setLeaderboardPage] = useState(1);
   const [awardsState, setAwardsState] = useState(() => getMubesAwardsState());
   const [pointSettings, setPointSettings] = useState(() => getPointSettings());
+  // Late cache and leaderboard responses must not replace the visible agenda totals.
+  const currentTotals = React.useMemo(
+    () => computeEvaluationTotals(agendaEvents, attendances, pointSettings),
+    [agendaEvents, attendances, pointSettings]
+  );
+  const evaluation = { ...cachedEvaluation, ...currentTotals };
+  const leaderboard = React.useMemo(() => {
+    const npm = normalizeStudentId(user.npm || user.nim || profile.npm);
+    return cachedLeaderboard.map((member) =>
+      member.user_id === user.id || (npm && normalizeStudentId(member.npm || member.nim) === npm)
+        ? { ...member, ...currentTotals }
+        : member
+    ).sort(compareEvaluationRanking);
+  }, [cachedLeaderboard, currentTotals, user.id, user.npm, user.nim, profile.npm]);
+
   const [currentPeriod, setCurrentPeriod] = useState<AcademicPeriod>(() => getActivePeriod());
   const [leaderboardPublish, setLeaderboardPublish] = useState<LeaderboardPublishState>(() =>
     getLeaderboardPublishState()
@@ -1262,14 +1272,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         const { data: supaAtts } = await supabase
           .from('attendances')
           .select('id, user_id, event_id, status, verified, scanned_at');
-        if (supaAtts && supaAtts.length > 0) {
-          for (const sa of supaAtts as any[]) {
-            if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
-            if (!localAllAtt.some((la) => la.id === sa.id || (la.user_id === sa.user_id && la.event_id === sa.event_id))) {
-              localAllAtt.push(sa);
-            }
-          }
-        }
+        if (supaAtts?.length) localAllAtt = mergeServerAttendance(localAllAtt, supaAtts);
       } catch {}
 
       for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
@@ -1286,48 +1289,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       }
       localAllAtt = filterDeletedAttendances(localAllAtt);
 
-      let eventOverridesForLb: Record<string, any> = {};
-      try {
-        const rawEvOv = localStorage.getItem('simak_events_overrides');
-        if (rawEvOv) eventOverridesForLb = JSON.parse(rawEvOv);
-      } catch {}
-      const eventPool = new Map<string, EventType>();
-      const poolByTitle = new Map<string, string>();
-      const addEventToPool = (ev: any, overwrite = true) => {
-        if (!ev?.id) return;
-        const titleKey = String(ev.title || '').trim().toLowerCase();
-        if (eventPool.has(ev.id)) {
-          if (overwrite) eventPool.set(ev.id, { ...(eventPool.get(ev.id) as any), ...ev });
-          return;
-        }
-        if (titleKey && poolByTitle.has(titleKey)) {
-          const existingId = poolByTitle.get(titleKey)!;
-          if (overwrite) eventPool.set(existingId, { ...(eventPool.get(existingId) as any), ...ev, id: existingId });
-          return;
-        }
-        eventPool.set(ev.id, ev);
-        if (titleKey) poolByTitle.set(titleKey, ev.id);
-      };
-      for (const ev of DEFAULT_SAMPLE_EVENTS) addEventToPool(ev, false);
-      for (const ev of events) addEventToPool(ev, true);
-      for (const ev of Object.values(eventOverridesForLb) as any[]) addEventToPool(ev, true);
-      try {
-        const { data: latestDbEvents } = await supabase
-          .from('events')
-          .select('id, title, category, event_date, points, is_active, qr_token, require_location, location_name, target_lat, target_lng, radius_meters');
-        if (Array.isArray(latestDbEvents)) {
-          for (const ev of latestDbEvents as any[]) addEventToPool(ev, true);
-        }
-      } catch {}
-      try {
-        const cloudEventsForLb = await fetchEventsCloud();
-        if (cloudEventsForLb && cloudEventsForLb.length > 0) {
-          for (const ce of cloudEventsForLb) addEventToPool(ce, true);
-        }
-      } catch {}
-      const activeEvList = filterEvaluationEvents(
-        filterDeletedEvents(Array.from(eventPool.values()))
-      );
+      const activeEvList = await loadAgenda(DEFAULT_SAMPLE_EVENTS);
 
       const finalLb = applyEvaluationsOverrides(applyOverrides(mapped))
         .filter((m) => !isSuperAdminAccount(m))
@@ -1499,124 +1461,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // 3. Fetch Agenda Terjadwal (events aktif dengan dukungan overrides lokal, cloud api & realtime sync)
   const fetchEvents = async () => {
-    try {
-      const { data: eventData } = await supabase
-        .from('events')
-        .select('*')
-        .order('event_date', { ascending: false });
-
-      const cloudEvents = await fetchEventsCloud();
-
-      let eventOverrides: Record<string, any> = {};
-      try {
-        const raw = localStorage.getItem('simak_events_overrides');
-        if (raw) eventOverrides = JSON.parse(raw);
-      } catch {}
-
-      const base = (eventData && eventData.length > 0)
-        ? eventData
-        : (cloudEvents && cloudEvents.length > 0)
-        ? cloudEvents
-        : DEFAULT_SAMPLE_EVENTS;
-
-      const merged = base.map((ev: any) => {
-        const ov = eventOverrides[ev.id];
-        return ov ? { ...ev, ...ov } : ev;
-      });
-
-      const sameEvent = (a: any, b: any) =>
-        a.id === b.id ||
-        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
-        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
-
-      if (cloudEvents && cloudEvents.length > 0) {
-        for (const ce of cloudEvents) {
-          if (!merged.some((e: any) => sameEvent(e, ce))) {
-            merged.unshift(ce);
-          }
-        }
-      }
-
-      for (const [ovId, ovEv] of Object.entries(eventOverrides)) {
-        if (!merged.some((e: any) => e.id === ovId || sameEvent(e, ovEv))) {
-          merged.unshift(ovEv);
-        }
-      }
-
-      const normalizedList = merged
-        .filter((ev: any) => {
-          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
-          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
-          if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
-          return true;
-        })
-        .map(normalizeBphEvent);
-      for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
-        if (!normalizedList.some((e: any) => sameEvent(e, bphEv))) {
-          normalizedList.push(bphEv);
-        }
-      }
-      const activeEvents = filterDeletedEvents(normalizedList as EventType[]).sort(
-        (a: any, b: any) => new Date(b.event_date || 0).getTime() - new Date(a.event_date || 0).getTime()
-      );
-      setEvents(activeEvents);
-      // Cek dan jadwalkan pengingat otomatis jika ada agenda dalam 24 jam ke depan
-      checkUpcomingAgendaReminders(activeEvents);
-    } catch {
-      let eventOverrides: Record<string, any> = {};
-      try {
-        const raw = localStorage.getItem('simak_events_overrides');
-        if (raw) eventOverrides = JSON.parse(raw);
-      } catch {}
-
-      let cloudEvents: EventType[] | null = null;
-      try {
-        cloudEvents = await fetchEventsCloud();
-      } catch {}
-
-      const baseList = (cloudEvents && cloudEvents.length > 0) ? cloudEvents : DEFAULT_SAMPLE_EVENTS;
-      const merged = baseList.map((ev: any) => {
-        const ov = eventOverrides[ev.id];
-        return ov ? { ...ev, ...ov } : ev;
-      });
-
-      const sameEvent = (a: any, b: any) =>
-        a.id === b.id ||
-        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
-        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
-
-      if (cloudEvents && cloudEvents.length > 0) {
-        for (const ce of cloudEvents) {
-          if (!merged.some((e: any) => sameEvent(e, ce))) {
-            merged.unshift(ce);
-          }
-        }
-      }
-
-      for (const [ovId, ovEv] of Object.entries(eventOverrides)) {
-        if (!merged.some((e: any) => e.id === ovId || sameEvent(e, ovEv))) {
-          merged.unshift(ovEv);
-        }
-      }
-
-      const normalizedList = merged
-        .filter((ev: any) => {
-          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
-          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
-          if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
-          return true;
-        })
-        .map(normalizeBphEvent);
-      for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
-        if (!normalizedList.some((e: any) => sameEvent(e, bphEv))) {
-          normalizedList.push(bphEv);
-        }
-      }
-      const activeEvents = filterDeletedEvents(normalizedList as EventType[]).sort(
-        (a: any, b: any) => new Date(b.event_date || 0).getTime() - new Date(a.event_date || 0).getTime()
-      );
-      setEvents(activeEvents);
-    }
+    const activeEvents = await loadAgenda(DEFAULT_SAMPLE_EVENTS);
+    setEvents(activeEvents);
+    checkUpcomingAgendaReminders(activeEvents);
   };
 
   // 4. Fetch Riwayat Kehadiran Anggota (Sinkron Supabase + Cache Offline)
@@ -1628,7 +1475,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         .eq('user_id', user.id)
         .order('scanned_at', { ascending: false });
 
-      let listToEnrich = (attData as any[]) || [];
+      const serverIds = new Set((attData || []).map((a: any) => a.id));
+      let listToEnrich: any[] = [...(attData || [])];
 
       // Gabungkan dengan data lokal di localStorage agar tidak hilang saat reload
       const localSaved = localStorage.getItem('simak_attendances_' + user.id);
@@ -1653,17 +1501,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           const matched = allList.filter(
             (item: any) =>
               item.user_id === user.id ||
-              (cleanUserNpm && normalizeStudentId(item.npm || item.nim) === cleanUserNpm)
+              (cleanUserNpm && normalizeStudentId(item.npm || item.nim || item.member_npm) === cleanUserNpm)
           );
-          const existingEventIds = new Set(listToEnrich.map((a: any) => a.event_id));
-          const existingIds = new Set(listToEnrich.map((a: any) => a.id));
+          const byId = new Map(listToEnrich.map((a) => [a.id, a]));
           for (const m of matched) {
-            if (!existingIds.has(m.id) && !existingEventIds.has(m.event_id)) {
-              listToEnrich.unshift(m);
-              existingIds.add(m.id);
-              existingEventIds.add(m.event_id);
-            }
+            // Prefer server rows, but refresh stale per-user cache from shared records.
+            if (!serverIds.has(m.id)) byId.set(m.id, m);
           }
+          listToEnrich = Array.from(byId.values());
         }
       } catch {}
 
@@ -1945,11 +1790,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     const handleLockSync = (e: any) => {
       const detail = e?.detail;
       if (detail?.eventId) {
-        if (detail.is_active === false) {
-          setEvents((prev) => prev.filter((ev) => ev.id !== detail.eventId));
-        } else {
-          fetchEvents();
-        }
+        setEvents(prev => prev.map(ev =>
+          ev.id === detail.eventId ? { ...ev, is_active: detail.is_active } : ev
+        ));
       }
     };
 
@@ -2044,7 +1887,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     const activeEvents = filterEvaluationEvents(events);
     if (activeEvents.length === 0) return;
 
-    const totals = computeEvaluationTotals(activeEvents, attendances, pointSettings);
+    const totals = currentTotals;
 
     setEvaluation((prev) => {
       if (
@@ -2083,7 +1926,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         })
         .sort(compareEvaluationRanking)
     );
-  }, [events, attendances, pointSettings, user.id, user.npm, user.nim, profile.npm]);
+  }, [currentTotals, events, attendances, pointSettings, user.id, user.npm, user.nim, profile.npm]);
 
   // Sinkronkan ulang seluruh klasemen 60 anggota ketika daftar agenda aktif selesai dimuat
   useEffect(() => {
@@ -2581,7 +2424,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         eventPoints: matchedEvent.points,
         eventCategory: matchedEvent.category,
         eventDate: matchedEvent.event_date,
-        agendaCount: events.length,
+        agendaCount: agendaEvents.length,
         status: 'hadir',
         verified: true,
         userLat,
@@ -2608,7 +2451,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const newTotalPoints = Math.max(0, evaluation.total_points + matchedEvent.points);
       const newPredicate: EvaluationPredicate = computeEvaluationPredicate(
         newTotalPoints,
-        Math.min(100, Math.round(((evaluation.total_hadir + 1) / Math.max(1, events.length)) * 100))
+        Math.min(100, Math.round(((evaluation.total_hadir + 1) / Math.max(1, agendaEvents.length)) * 100))
       );
 
       // 5. Hentikan kamera dan tutup modal scanner
@@ -3713,17 +3556,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                           const formattedDateWIB = formatDateTimeWIB(agenda.event_date);
 
-                          const matchedAttendance = attendances.find((a) => {
-                            if (a.event_id === agenda.id) return true;
-                            if (a.event_id === 'del-bnsp-2026' && agenda.id === 'evt-del-bnsp-2026') return true;
-                            if (a.event_id === 'del-hiv-2026' && agenda.id === 'evt-del-hiv-2026') return true;
-                            if (a.event_id === 'del-tot-2026' && agenda.id === 'evt-del-tot-2026') return true;
-                            const aTitle = String(a.event_title || '').trim().toLowerCase();
-                            const evTitle = String(agenda.title || '').trim().toLowerCase();
-                            if (!aTitle || !evTitle) return false;
-                            return aTitle === evTitle || evTitle.includes(aTitle) || aTitle.includes(evTitle);
-                          });
-                          const isAlreadyAttended = matchedAttendance?.status === 'hadir' || matchedAttendance?.status === 'delegasi';
+                          const matchedAttendance = uniqueByEvent.get(agenda.id);
+                          const hasCheckIn = matchedAttendance?.status === 'hadir' || matchedAttendance?.status === 'delegasi';
+                          const isAlreadyAttended = hasCheckIn && matchedAttendance.verified;
                           const isAlreadyIzin = matchedAttendance?.status === 'izin' || matchedAttendance?.status === 'sakit';
 
                           return (
@@ -3752,6 +3587,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                     <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
                                     <span>Sudah Hadir</span>
                                   </span>
+                                ) : hasCheckIn ? (
+                                  <span className="text-xs font-bold text-amber-700">Belum terverifikasi</span>
                                 ) : isAlreadyIzin ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold border border-blue-300">
                                     <Hourglass className="w-3.5 h-3.5 text-blue-600" />
@@ -3903,7 +3740,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                               </div>
 
                               <div className="shrink-0 self-start sm:self-center">
-                                {isHadir && (
+                                {isHadir && !att.verified && <span className="text-xs text-amber-700">Belum terverifikasi</span>}
+                                {isHadir && att.verified && (
                                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-black">
                                     <CheckCircle className="w-3.5 h-3.5" />
                                     <span>Hadir (+{att.event_points || 10} Poin)</span>

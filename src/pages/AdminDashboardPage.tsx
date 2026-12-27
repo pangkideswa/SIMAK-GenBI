@@ -51,7 +51,8 @@ import { formatDateTimeWIB, toDatetimeLocalWIB } from '../lib/dateUtils';
 import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettings';
 import {
   computeEvaluationTotals,
-  filterEvaluationEvents,
+  indexEvaluationEvents,
+  mergeServerAttendance,
 } from '../lib/evaluationCalc';
 import { WibDateTimePicker } from '../components/WibDateTimePicker';
 import { MemberReportModal } from '../components/MemberReportModal';
@@ -75,11 +76,11 @@ import {
   deleteEventPermanently,
   deleteAttendanceRecord,
   filterDeletedAttendances,
-  filterDeletedEvents,
+  loadAgenda,
   syncTombstonesFromCloud,
   toggleEventLock,
 } from '../lib/eventSync';
-import { fetchEventsCloud, fetchEvaluationsCloud, saveEvaluationCloud, initMeshSync } from '../lib/meshSync';
+import { fetchEvaluationsCloud, saveEvaluationCloud, initMeshSync } from '../lib/meshSync';
 import { getAcademicPeriods, AcademicPeriod } from '../lib/periodSync';
 import { Footer } from '../components/Footer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
@@ -171,13 +172,6 @@ const AGENDA_PAGE_SIZE = 5;
 const MEMBER_PAGE_SIZE = 10;
 const VERIFICATION_PAGE_SIZE = 10;
 
-const LEGACY_DUMMY_EVENT_IDS = new Set([
-  'e1111111-1111-1111-1111-111111111111',
-  'e2222222-2222-2222-2222-222222222222',
-  'e3333333-3333-3333-3333-333333333333',
-  'e4444444-4444-4444-4444-444444444444',
-]);
-
 const extractAttendanceNote = (proofUrl?: string | null): string => {
   if (!proofUrl) return '';
   const raw = String(proofUrl).trim();
@@ -194,18 +188,6 @@ const extractAttendanceNote = (proofUrl?: string | null): string => {
   }
   if (/^https?:\/\//i.test(raw)) return '';
   return raw;
-};
-
-const normalizeBphEvent = (ev: any): any => {
-  if (ev?.id === 'evt-genpeka-2026') {
-    return {
-      ...ev,
-      title: 'Genpeka Vol 2 Tajur',
-      points: Number(ev.points) < 50 ? 100 : Number(ev.points || 100),
-      location_name: ev.location_name || 'Desa Tajur',
-    };
-  }
-  return ev;
 };
 
 const DEFAULT_SAMPLE_EVENTS: EventType[] = [
@@ -579,66 +561,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     try {
       await syncTombstonesFromCloud();
       // 1. Ambil Events Asli dengan Overrides Lokal & Cloud Sync
-      const { data: eventData } = await supabase
-        .from('events')
-        .select('*')
-        .order('event_date', { ascending: false });
-
-      const cloudEvents = await fetchEventsCloud();
-
-      let eventOverrides: Record<string, any> = {};
-      try {
-        const raw = localStorage.getItem('simak_events_overrides');
-        if (raw) eventOverrides = JSON.parse(raw);
-      } catch {}
-
-      const baseEvents = (eventData && eventData.length > 0)
-        ? eventData
-        : (cloudEvents && cloudEvents.length > 0)
-        ? cloudEvents
-        : DEFAULT_SAMPLE_EVENTS;
-
-      const mergedEvents = baseEvents.map((ev: any) => {
-        const ov = eventOverrides[ev.id];
-        return ov ? { ...ev, ...ov } : ev;
-      });
-
-      const sameEvent = (a: any, b: any) =>
-        a.id === b.id ||
-        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
-        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
-
-      if (cloudEvents && cloudEvents.length > 0) {
-        for (const ce of cloudEvents) {
-          if (!mergedEvents.some((e: any) => sameEvent(e, ce))) {
-            mergedEvents.unshift(ce);
-          }
-        }
-      }
-
-      // Masukkan juga event yang dibuat lokal jika belum ada di database
-      for (const [ovId, ovEv] of Object.entries(eventOverrides)) {
-        if (!mergedEvents.some((e: any) => e.id === ovId || sameEvent(e, ovEv))) {
-          mergedEvents.unshift(ovEv);
-        }
-      }
-      const validEvents = mergedEvents
-        .filter((ev: any) => {
-          if (ev.category === 'mubes-system' || LEGACY_DUMMY_EVENT_IDS.has(ev.id)) return false;
-          // Hapus event dummy GENPEKA lama (+15 poin / token GENBI-ZCZRB9) agar diganti data asli Excel Genpeka Vol 2 Tajur
-          if (ev.qr_token === 'GENBI-ZCZRB9') return false;
-          if (String(ev.title || '').trim().toUpperCase() === 'GENPEKA' && Number(ev.points || 0) < 50) return false;
-          return true;
-        })
-        .map(normalizeBphEvent);
-      for (const bphEv of DEFAULT_SAMPLE_EVENTS) {
-        if (!validEvents.some((e: any) => sameEvent(e, bphEv))) {
-          validEvents.push(bphEv);
-        }
-      }
-      const finalActiveEvents = filterEvaluationEvents(
-        filterDeletedEvents(validEvents as EventType[])
-      );
+      const finalActiveEvents = await loadAgenda(DEFAULT_SAMPLE_EVENTS);
       setEvents(finalActiveEvents);
 
       // 2. Ambil Rekap Keaktifan Seluruh Anggota (Terpadu Supabase + Overrides Permanen + Cloud API)
@@ -725,14 +648,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           .from('attendances')
           .select('id, user_id, event_id, status, verified, scanned_at');
         await syncPointSettingsFromCloud();
-        if (supaAtts && supaAtts.length > 0) {
-          for (const sa of supaAtts as any[]) {
-            if (LEGACY_DUMMY_EVENT_IDS.has(sa.event_id)) continue;
-            if (!localAllAtt.some((la) => la.id === sa.id || (la.user_id === sa.user_id && la.event_id === sa.event_id))) {
-              localAllAtt.push(sa);
-            }
-          }
-        }
+        if (supaAtts?.length) localAllAtt = mergeServerAttendance(localAllAtt, supaAtts);
       } catch {}
 
       for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
@@ -1035,17 +951,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
         // B. Cek dari LocalStorage, localAllAtt, & data resmi Excel (resolusi by ID maupun Judul Agenda)
         const effectiveBphNpm = cleanUserNpm;
+        const { matchEvent } = indexEvaluationEvents(finalActiveEvents);
         const pushMatchedEventIds = (evId?: string, evTitle?: string) => {
-          if (evId) bphAttList.push(evId);
-          const cleanTitle = String(evTitle || '').trim().toLowerCase();
-          for (const activeEv of finalActiveEvents) {
-            if (
-              (evId && activeEv.id === evId) ||
-              (cleanTitle && activeEv.title.trim().toLowerCase() === cleanTitle)
-            ) {
-              bphAttList.push(activeEv.id);
-            }
-          }
+          if (!evId) return;
+          bphAttList.push(matchEvent(evId, evTitle)?.id || evId);
         };
 
         for (const a of localAllAtt) {
@@ -1083,39 +992,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         setBphAttendedEventIds(Array.from(new Set(bphAttList)));
       } catch {}
     } catch {
-      let fallbackOverrides: Record<string, any> = {};
-      try {
-        const raw = localStorage.getItem('simak_events_overrides');
-        if (raw) fallbackOverrides = JSON.parse(raw);
-      } catch {}
-
-      let cloudList: EventType[] | null = null;
-      try {
-        cloudList = await fetchEventsCloud();
-      } catch {}
-
-      const baseList = (cloudList && cloudList.length > 0) ? cloudList : DEFAULT_SAMPLE_EVENTS;
-      const mergedFallback = baseList.map((ev: any) => {
-        const ov = fallbackOverrides[ev.id];
-        return ov ? { ...ev, ...ov } : ev;
-      });
-      const sameFallbackEv = (a: any, b: any) =>
-        a.id === b.id ||
-        (a.qr_token && b.qr_token && String(a.qr_token).toUpperCase() === String(b.qr_token).toUpperCase()) ||
-        (a.title && b.title && String(a.title).trim().toLowerCase() === String(b.title).trim().toLowerCase());
-      if (cloudList && cloudList.length > 0) {
-        for (const ce of cloudList) {
-          if (!mergedFallback.some((e: any) => sameFallbackEv(e, ce))) {
-            mergedFallback.unshift(ce);
-          }
-        }
-      }
-      for (const [ovId, ovEv] of Object.entries(fallbackOverrides)) {
-        if (!mergedFallback.some((e: any) => e.id === ovId || sameFallbackEv(e, ovEv))) {
-          mergedFallback.unshift(ovEv);
-        }
-      }
-      setEvents(filterDeletedEvents(mergedFallback as EventType[]));
+      setEvents(await loadAgenda(DEFAULT_SAMPLE_EVENTS));
       setEvaluations(applyEvaluationsOverrides(DEFAULT_SAMPLE_LEADERBOARD).filter((m) => !isSuperAdminAccount(m)));
       if (user.id.startsWith('demo-')) {
         setPendingIzin(filterDeletedAttendances(DEFAULT_SAMPLE_PENDING_IZIN));
@@ -1817,13 +1694,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         }
       } catch {}
 
+      const { matchEvent } = indexEvaluationEvents(events);
       for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
-        const isSameEvent =
-          sa.event_id === eventItem.id ||
-          (sa.event_title &&
-            eventItem.title &&
-            sa.event_title.trim().toLowerCase() === eventItem.title.trim().toLowerCase());
-        if (!isSameEvent) continue;
+        if (matchEvent(sa.event_id, sa.event_title)?.id !== eventItem.id) continue;
         const exists = merged.some(
           (e) => e.user_id === sa.user_id || normalizeStudentId(e.npm || e.nim) === sa.npm
         );

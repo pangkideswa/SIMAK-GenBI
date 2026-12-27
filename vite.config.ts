@@ -88,7 +88,7 @@ function mubesAwardsSyncPlugin() {
               const payload = JSON.parse(body);
               let currentList = [...loadEventsFromFile()];
 
-              if (payload.action === 'save' && payload.event) {
+              if (payload.action === 'save' && payload.event?.title && payload.event?.event_date) {
                 const idx = currentList.findIndex((e: any) => e.id === payload.event.id);
                 if (idx >= 0) {
                   currentList[idx] = { ...currentList[idx], ...payload.event };

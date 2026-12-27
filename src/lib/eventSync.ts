@@ -1,3 +1,4 @@
+import { mergeAgenda } from './agenda';
 import { identityFilter } from './identityFilter';
 import { supabase } from './supabase';
 import { computeEvaluationPredicate } from './evaluationRules';
@@ -5,6 +6,8 @@ import { Event as EventType } from '../types/database';
 import { normalizeStudentId } from './memberSync';
 import {
   broadcastEventMutated,
+  broadcastEventLock,
+  fetchEventsCloud,
   broadcastEventDeleted,
   toggleEventLockCloud,
   broadcastAttendanceDeleted,
@@ -237,8 +240,6 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
   // 4. Sinkronkan bobot poin terbaru ke seluruh catatan presensi lokal (simak_all_attendances & simak_attendances_*)
   // agar perubahan poin acara (mis. 50 -> 100) langsung memengaruhi semua anggota yang sudah presensi
   try {
-    const targetTitleLower = String(savedEvent.title || '').trim().toLowerCase();
-    const oldTitleLower = String(eventPayload.title || '').trim().toLowerCase();
     const newPoints = Number(savedEvent.points || 0);
     const affectedUsers = new Map<string, { userId?: string; npm?: string; delta: number }>();
     const countedAttendanceIds = new Set<string>();
@@ -247,12 +248,7 @@ export async function saveOrUpdateEvent(eventPayload: Partial<EventType> & { id?
       let changed = false;
       const updated = arr.map((att: any) => {
         if (!att || String(att.event_id || '').startsWith('bph-nilai-')) return att;
-        const attTitleLower = String(att.event_title || '').trim().toLowerCase();
-        const isMatch =
-          att.event_id === savedEvent.id ||
-          att.event_id === eventId ||
-          (targetTitleLower && attTitleLower === targetTitleLower) ||
-          (oldTitleLower && attTitleLower === oldTitleLower);
+        const isMatch = att.event_id === savedEvent.id || att.event_id === eventId;
         if (!isMatch) return att;
         if (att.status === 'hadir' || att.status === 'delegasi') {
           const oldPoints = Number(att.event_points);
@@ -670,22 +666,18 @@ export function filterDeletedAttendances<T extends { id: string }>(list: T[]): T
 export function deduplicateEvents(events: EventType[]): EventType[] {
   const seenIds = new Set<string>();
   const seenTokens = new Set<string>();
-  const seenTitles = new Set<string>();
   const result: EventType[] = [];
 
   for (const ev of events) {
     if (!ev) continue;
     const id = String(ev.id || '').trim();
     const token = String(ev.qr_token || '').trim().toUpperCase();
-    const title = String(ev.title || '').trim().toLowerCase();
 
     if (id && seenIds.has(id)) continue;
     if (token && seenTokens.has(token)) continue;
-    if (title && seenTitles.has(title)) continue;
 
     if (id) seenIds.add(id);
     if (token) seenTokens.add(token);
-    if (title) seenTitles.add(title);
     result.push(ev);
   }
   return result;
@@ -733,13 +725,7 @@ export async function toggleEventLock(eventId: string, nextStatus: boolean): Pro
       })
     );
     toggleEventLockCloud(eventId, nextStatus);
-    const raw = localStorage.getItem(EVENTS_OVERRIDES_KEY);
-    if (raw) {
-      const ov = JSON.parse(raw);
-      if (ov[eventId]) {
-        broadcastEventMutated(ov[eventId]);
-      }
-    }
+    void broadcastEventLock(eventId, nextStatus);
   } catch {}
 
   // 3. Update ke Supabase database jika terhubung
@@ -748,4 +734,18 @@ export async function toggleEventLock(eventId: string, nextStatus: boolean): Pro
   } catch (err) {
     console.warn('Supabase event lock update note:', err);
   }
+}
+
+export async function loadAgenda(defaults: EventType[]): Promise<EventType[]> {
+  let db: EventType[] = [];
+  try {
+    const { data } = await supabase.from('events').select('*').order('event_date', { ascending: false });
+    db = (data || []) as EventType[];
+  } catch {}
+  const cloud = await fetchEventsCloud();
+  let overrides = {};
+  try {
+    overrides = JSON.parse(localStorage.getItem(EVENTS_OVERRIDES_KEY) || '{}') || {};
+  } catch {}
+  return filterDeletedEvents(mergeAgenda(db, cloud || [], overrides, defaults));
 }

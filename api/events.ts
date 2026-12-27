@@ -46,11 +46,14 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
       if (payload.action === 'save' && payload.event && typeof payload.event === 'object' && typeof payload.event.id === 'string') {
         const ev = payload.event;
+        if (typeof ev.title !== 'string' || !ev.title.trim() || typeof ev.event_date !== 'string' || !ev.event_date) {
+          return res.status(400).json({ error: 'Judul dan tanggal agenda wajib diisi' });
+        }
         const safeEvent = {
           id: ev.id.slice(0, 80),
-          title: typeof ev.title === 'string' ? ev.title.slice(0, 160) : 'Agenda',
+          title: ev.title.slice(0, 160),
           category: typeof ev.category === 'string' ? ev.category.slice(0, 40) : 'Rutin',
-          event_date: typeof ev.event_date === 'string' ? ev.event_date.slice(0, 40) : new Date().toISOString(),
+          event_date: ev.event_date.slice(0, 40),
           points: typeof ev.points === 'number' && Number.isFinite(ev.points) ? Math.max(0, Math.round(ev.points)) : 100,
           qr_token: typeof ev.qr_token === 'string' ? ev.qr_token.slice(0, 60) : '',
           is_active: typeof ev.is_active === 'boolean' ? ev.is_active : true,

@@ -1,3 +1,4 @@
+import { isCompleteAgenda } from './agenda';
 import { supabase } from './supabase';
 import type { Event as EventType } from '../types/database';
 import { sanitizeMemberIdentity } from './attendanceSync';
@@ -40,7 +41,8 @@ export async function fetchEventsCloud(): Promise<EventType[] | null> {
       clearTimeout(timer);
 
       if (res.ok) {
-        const data = await res.json();
+        const rawEvents = await res.json();
+        const data = Array.isArray(rawEvents) ? rawEvents.filter(isCompleteAgenda) : [];
         if (Array.isArray(data) && data.length > 0) {
           // Sinkronkan ke local overrides perangkat saat ini
           try {
@@ -196,9 +198,26 @@ export function ensureMeshChannel(): ReturnType<typeof supabase.channel> {
 
   meshChannel = supabase.channel(MESH_CHANNEL_NAME);
 
+  const receiveLock = (id: string, is_active: boolean) => {
+    if (!id || typeof is_active !== 'boolean') return;
+    try {
+      const overrides = JSON.parse(localStorage.getItem(EVENTS_OVERRIDES_KEY) || '{}');
+      overrides[id] = { ...overrides[id], id, is_active };
+      localStorage.setItem(EVENTS_OVERRIDES_KEY, JSON.stringify(overrides));
+    } catch {}
+    window.dispatchEvent(new CustomEvent('simak_event_lock_sync', { detail: { eventId: id, is_active } }));
+  };
+  meshChannel.on('broadcast', { event: 'EVENT_LOCK' }, ({ payload }) => {
+    receiveLock(payload?.id, payload?.is_active);
+  });
+
   // A. Menerima Event Mutasi (Buat/Edit/Kunci Sesi) dari Peer (Desktop/Mobile)
   meshChannel.on('broadcast', { event: 'EVENT_MUTATED' }, ({ payload }) => {
     if (payload && payload.id) {
+      if (!isCompleteAgenda(payload)) {
+        if (!payload.title) receiveLock(payload.id, payload.is_active);
+        return;
+      }
       const incomingEvent: EventType = payload;
 
       // Update ke localStorage lokal
@@ -785,3 +804,9 @@ export async function broadcastLeaderboardPublishMutated(payload: any): Promise<
 }
 
 
+
+export async function broadcastEventLock(id: string, is_active: boolean): Promise<void> {
+  try {
+    await ensureMeshChannel().send({ type: 'broadcast', event: 'EVENT_LOCK', payload: { id, is_active } });
+  } catch {}
+}
