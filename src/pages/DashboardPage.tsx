@@ -1268,11 +1268,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         if (rawAll) localAllAtt = filterDeletedAttendances(JSON.parse(rawAll));
       } catch {}
 
+      const npmByProfileId = new Map<string, string>();
       try {
-        const { data: supaAtts } = await supabase
-          .from('attendances')
-          .select('id, user_id, event_id, status, verified, scanned_at');
-        if (supaAtts?.length) localAllAtt = mergeServerAttendance(localAllAtt, supaAtts);
+        const [{ data: supaAtts }, { data: profs }] = await Promise.all([
+          supabase.from('attendances').select('id, user_id, event_id, status, verified, scanned_at'),
+          supabase.from('profiles').select('id, npm, nim'),
+        ]);
+        for (const p of (profs || []) as any[]) {
+          const pNpm = normalizeStudentId(p.npm || p.nim);
+          if (p.id && pNpm) npmByProfileId.set(p.id, pNpm);
+        }
+        if (supaAtts?.length) {
+          const enriched = (supaAtts as any[]).map((a) => ({
+            ...a,
+            npm: npmByProfileId.get(a.user_id) || a.npm,
+          }));
+          localAllAtt = mergeServerAttendance(localAllAtt, enriched);
+        }
       } catch {}
 
       for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
@@ -1299,7 +1311,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           const allUserAtts = localAllAtt.filter(
             (a) =>
               a.user_id === m.user_id ||
-              (cleanNpm && normalizeStudentId(a.npm || a.nim || a.member_npm) === cleanNpm)
+              (cleanNpm &&
+                (normalizeStudentId(a.npm || a.nim || a.member_npm) === cleanNpm ||
+                  npmByProfileId.get(a.user_id) === cleanNpm))
           );
           const totals = computeEvaluationTotals(
             activeEvList,

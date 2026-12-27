@@ -666,15 +666,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       localAllAtt = filterDeletedAttendances(localAllAtt);
 
       const phoneMap = new Map<string, string>();
+      const npmByProfileId = new Map<string, string>();
       try {
         const { data: profPhones } = await supabase
           .from('profiles')
           .select('id, npm, nim, phone');
         if (profPhones && profPhones.length > 0) {
-          for (const p of profPhones as any[]) {
+                  for (const p of profPhones as any[]) {
+            const pNpm = normalizeStudentId(p.npm || p.nim);
+            if (p.id && pNpm) npmByProfileId.set(p.id, pNpm);
             if (!p.phone) continue;
             if (p.id) phoneMap.set(p.id, String(p.phone));
-            const pNpm = normalizeStudentId(p.npm || p.nim);
             if (pNpm) phoneMap.set(pNpm, String(p.phone));
           }
         }
@@ -709,7 +711,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           const allUserAtts = localAllAtt.filter(
             (a) =>
               a.user_id === m.user_id ||
-              (cleanNpm && normalizeStudentId(a.npm || a.nim || a.member_npm) === cleanNpm)
+              (cleanNpm &&
+                (normalizeStudentId(a.npm || a.nim || a.member_npm) === cleanNpm ||
+                  npmByProfileId.get(a.user_id) === cleanNpm))
           );
           const totals = computeEvaluationTotals(
             finalActiveEvents,
@@ -2829,7 +2833,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
     try {
       const { exportLpjExcelWorkbook } = await import('../lib/lpjExport');
-      const fileName = exportLpjExcelWorkbook({
+            const fileName = await exportLpjExcelWorkbook({
         evaluations: scopedEvaluations,
         events,
         periodLabel: selectedSemester || '2026/2027 Ganjil',

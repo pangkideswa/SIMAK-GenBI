@@ -9,6 +9,8 @@ import {
 } from './defaultRoster';
 import { filterDeletedAttendances } from './eventSync';
 import { normalizeStudentId } from './memberSync';
+import { supabase } from './supabase';
+import { mergeServerAttendance } from './evaluationCalc';
 import type { Event as EventType, MemberEvaluation } from '../types/database';
 
 interface ExportLpjParams {
@@ -270,16 +272,34 @@ function buildMatrixSheet({
  * 3. SELURUH
  * 4. RANKING
  */
-export function exportLpjExcelWorkbook({
+export async function exportLpjExcelWorkbook({
   evaluations,
   events,
   periodLabel = 'Semester Berjalan',
-}: ExportLpjParams): string {
+}: ExportLpjParams): Promise<string> {
   // Kumpulkan seluruh catatan presensi terpadu (Cloud/Local + Seeded Excel)
   let allAttendances: any[] = [];
   try {
     const rawAll = localStorage.getItem('simak_all_attendances');
     if (rawAll) allAttendances = filterDeletedAttendances(JSON.parse(rawAll));
+  } catch {}
+    try {
+    const [{ data: supaAtts }, { data: profs }] = await Promise.all([
+      supabase.from('attendances').select('id, user_id, event_id, status, verified, scanned_at'),
+      supabase.from('profiles').select('id, npm, nim'),
+    ]);
+    if (supaAtts?.length) {
+      const npmByProfileId = new Map<string, string>();
+      for (const p of (profs || []) as any[]) {
+        const pNpm = normalizeStudentId(p.npm || p.nim);
+        if (p.id && pNpm) npmByProfileId.set(p.id, pNpm);
+      }
+      const enriched = (supaAtts as any[]).map((a) => ({
+        ...a,
+        npm: npmByProfileId.get(a.user_id) || a.npm,
+      }));
+      allAttendances = mergeServerAttendance(allAttendances, enriched);
+    }
   } catch {}
 
   for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
@@ -312,10 +332,11 @@ export function exportLpjExcelWorkbook({
 
   // Daftar event per pilar beserta tanggalnya
   const delegasiIds = new Set(SEEDED_DELEGASI_EVENTS.map((d) => d.id));
-  const extraSeluruhEvents = events.filter(
+    const extraSeluruhEvents = events.filter(
     (ev) =>
       !delegasiIds.has(ev.id) &&
       !SEEDED_SELURUH_EVENTS.some((s) => s.id === ev.id) &&
+      !/genpeka|mubes/i.test(ev.title) &&
       !ev.title.toLowerCase().startsWith('delegasi ')
   );
   const seluruhColumns: EventColMeta[] = [
@@ -327,10 +348,19 @@ export function exportLpjExcelWorkbook({
     ...extraSeluruhEvents.map((e) => ({ id: e.id, title: e.title, date: e.event_date })),
   ];
 
-  const extraDelegasiEvents = events.filter(
+     const extraDelegasiEvents = events.filter(
     (ev) =>
       !delegasiIds.has(ev.id) &&
-      ev.title.toLowerCase().startsWith('delegasi ')
+      !SEEDED_DELEGASI_EVENTS.some(
+        (d) =>
+          d.title.replace(/^delegasi\s+/i, '').trim().toLowerCase() ===
+          ev.title.replace(/^delegasi\s+/i, '').trim().toLowerCase()
+      ) &&
+      !/genpeka|mubes|reshuffle/i.test(ev.title) &&
+      (ev.title.toLowerCase().startsWith('delegasi ') ||
+        String((ev as any).category || (ev as any).pillar || (ev as any).type || '')
+          .toLowerCase()
+          .includes('delegasi'))
   );
   const delegasiColumns: EventColMeta[] = [
     ...SEEDED_DELEGASI_EVENTS.map((d) => ({
