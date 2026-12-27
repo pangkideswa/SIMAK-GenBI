@@ -51,7 +51,7 @@ export function isEvaluationEvent(ev: any): boolean {
 
 export function filterEvaluationEvents(events: any[]): any[] {
   const seenIds = new Set<string>();
-  const seenTokens = new Set<string>();
+  const byToken = new Map<string, number>();
   const result: any[] = [];
 
   for (const raw of events || []) {
@@ -60,9 +60,18 @@ export function filterEvaluationEvents(events: any[]): any[] {
     const id = String(ev.id || '').trim();
     const token = String(ev.qr_token || '').trim().toUpperCase();
     if (id && seenIds.has(id)) continue;
-    if (token && seenTokens.has(token)) continue;
+    // Keep scan IDs when an import and the database share a QR token.
+    const index = token ? byToken.get(token) : undefined;
+    if (index !== undefined) {
+      if (id) {
+        const current = result[index];
+        result[index] = { ...current, attendanceAliases: [...(current.attendanceAliases || []), id] };
+        seenIds.add(id);
+      }
+      continue;
+    }
     if (id) seenIds.add(id);
-    if (token) seenTokens.add(token);
+    if (token) byToken.set(token, result.length);
     result.push(ev);
   }
   return result;
@@ -101,6 +110,10 @@ export function mergeServerAttendance(local: any[], server: any[]) {
 export function indexEvaluationEvents(eventsInput: any[]) {
   const events = filterEvaluationEvents(eventsInput);
   const eventMap = new Map<string, any>(events.map((ev) => [ev.id, ev]));
+  const aliases = new Map<string, any>();
+  for (const event of events) {
+    for (const id of event.attendanceAliases ?? []) aliases.set(id, event);
+  }
   // Only use a legacy title when it identifies exactly one event.
   const eventByTitleMap = new Map<string, any>();
   for (const ev of events) {
@@ -108,7 +121,7 @@ export function indexEvaluationEvents(eventsInput: any[]) {
     if (title) eventByTitleMap.set(title, eventByTitleMap.has(title) ? null : ev);
   }
   const matchEvent = (eventId: string, eventTitle?: string) =>
-      eventMap.get(eventId) ||
+      eventMap.get(eventId) || aliases.get(eventId) ||
       (/^del-(bnsp|hiv|tot)-2026$/.test(eventId) && eventMap.get('evt-' + eventId)) ||
       (eventTitle
         ? eventByTitleMap.get(String(eventTitle).trim().toLowerCase())

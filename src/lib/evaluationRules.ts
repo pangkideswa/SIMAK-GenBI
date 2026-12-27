@@ -39,3 +39,20 @@ export function compareEvaluationRanking(a: any, b: any): number {
 export function evaluationRank(points: number, members: readonly { total_points: number }[]): number {
   return 1 + members.filter((member) => member.total_points > points).length;
 }
+
+// The podium and table use the same competition ranking, including ties at #3.
+export function podiumGroups<T extends {total_points:number}>(members: readonly T[]) {
+  const groups: {rank:number; points:number; members:T[]}[] = [];
+  for (const member of [...members].sort(compareEvaluationRanking)) {
+    const points = member.total_points;
+    const last = groups[groups.length-1];
+    if (last && last.points === points) {
+      last.members.push(member);
+      continue;
+    }
+    const rank = evaluationRank(points, members);
+    if (rank > 3) break;
+    groups.push({rank, points, members:[member]});
+  }
+  return groups;
+}

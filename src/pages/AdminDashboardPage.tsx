@@ -1,3 +1,4 @@
+import { TiedPodium } from '../components/TiedPodium';
 import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -45,7 +46,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60, DEFAULT_SEEDED_ATTENDANCES_60, DEFAULT_EVALUATIONS_60, computeEvaluationPredicate } from '../lib/defaultRoster';
-import { compareEvaluationRanking, evaluationRank } from '../lib/evaluationRules';
+import { compareEvaluationRanking, evaluationRank, podiumGroups } from '../lib/evaluationRules';
 import { syncMemberUpdate, normalizeStudentId } from '../lib/memberSync';
 import { formatDateTimeWIB, toDatetimeLocalWIB } from '../lib/dateUtils';
 import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettings';
@@ -643,12 +644,32 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         if (rawAll) localAllAtt = filterDeletedAttendances(JSON.parse(rawAll));
       } catch {}
 
+      const phoneMap = new Map<string, string>();
+      const npmByProfileId = new Map<string, string>();
+      try {
+        const { data: profPhones } = await supabase
+          .from('profiles')
+          .select('id, npm, nim, phone');
+        if (profPhones && profPhones.length > 0) {
+          for (const p of profPhones as any[]) {
+            const pNpm = normalizeStudentId(p.npm || p.nim);
+            if (p.id && pNpm) npmByProfileId.set(p.id, pNpm);
+            if (!p.phone) continue;
+            if (p.id) phoneMap.set(p.id, String(p.phone));
+            if (pNpm) phoneMap.set(pNpm, String(p.phone));
+          }
+        }
+      } catch {}
+
       try {
         const { data: supaAtts } = await supabase
           .from('attendances')
           .select('id, user_id, event_id, status, verified, scanned_at');
+        if (supaAtts?.length) {
+          const enriched = supaAtts.map(a => ({ ...a, npm: npmByProfileId.get(a.user_id) ?? (a as any).npm }));
+          localAllAtt = mergeServerAttendance(localAllAtt, enriched);
+        }
         await syncPointSettingsFromCloud();
-        if (supaAtts?.length) localAllAtt = mergeServerAttendance(localAllAtt, supaAtts);
       } catch {}
 
       for (const sa of DEFAULT_SEEDED_ATTENDANCES_60) {
@@ -664,23 +685,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         }
       }
       localAllAtt = filterDeletedAttendances(localAllAtt);
-
-      const phoneMap = new Map<string, string>();
-      const npmByProfileId = new Map<string, string>();
-      try {
-        const { data: profPhones } = await supabase
-          .from('profiles')
-          .select('id, npm, nim, phone');
-        if (profPhones && profPhones.length > 0) {
-                  for (const p of profPhones as any[]) {
-            const pNpm = normalizeStudentId(p.npm || p.nim);
-            if (p.id && pNpm) npmByProfileId.set(p.id, pNpm);
-            if (!p.phone) continue;
-            if (p.id) phoneMap.set(p.id, String(p.phone));
-            if (pNpm) phoneMap.set(pNpm, String(p.phone));
-          }
-        }
-      } catch {}
 
       const resolveMemberPhone = (m: any, cleanNpm: string): string | null => {
         const fromDb = phoneMap.get(m.user_id) || (cleanNpm ? phoneMap.get(cleanNpm) : null);
@@ -3970,7 +3974,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* PODIUM SPOTLIGHT TOP 3 ANGGOTA */}
-              {scopedEvaluations.length >= 3 && (
+              {podiumGroups(scopedEvaluations).some(group => group.members.length > 1) ? (
+                <TiedPodium members={scopedEvaluations} onReport={canPrintMemberReport ? openMemberReport : undefined} />
+              ) : scopedEvaluations.length >= 3 && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end pt-2">
                     {/* JUARA 2 (PERAK) - Kiri */}

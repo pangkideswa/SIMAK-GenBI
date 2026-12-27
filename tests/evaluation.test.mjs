@@ -65,3 +65,26 @@ test('API rejects an incomplete save and never creates an event from a lock', as
   await handler({ method: 'POST', body: { action: 'toggleLock', eventId: 'ghost', nextStatus: false } }, res);
   assert.deepEqual(await handler({ method: 'GET' }, res), []);
 });
+
+import { podiumGroups } from '../src/lib/evaluationRules.ts';
+test('podium follows table ranks and includes all ties at the cutoff', () => {
+  const ranks = (...scores) => podiumGroups(scores.map(total_points=>({total_points})))
+    .flatMap(g=>g.members.map(()=>g.rank));
+  assert.deepEqual(ranks(1000,1000,1000,950),[1,1,1]);
+  assert.deepEqual(ranks(900,1000,1000),[1,1,3]);
+  assert.deepEqual(ranks(900,1000,950,900,800),[1,2,3,3]);
+});
+
+test('six verified scans still count when the imported Reshuffle ID differs from Supabase', () => {
+  const official = JSON.parse(readFileSync(new URL('../public/events-cloud.json', import.meta.url)));
+  const imported = { ...official[0], qr_token: 'token-A', id: 'previous' };
+  const server = { ...official[0], qr_token: 'TOKEN-A' };
+  const agenda = mergeAgenda([server], [imported, ...official.slice(1)], {}, []);
+  const records = [imported, ...official.slice(1)].map(e => ({
+    event_id: e.id, status: e.title.startsWith('Delegasi') ? 'delegasi' : 'hadir', verified: true
+  }));
+  assert.equal(agenda.length,6);
+  assert.equal(computeEvaluationTotals(agenda, records.slice(1)).attendance_percentage,83);
+  assert.equal(computeEvaluationTotals(agenda, records).attendance_percentage,100);
+  assert.equal(computeEvaluationTotals(agenda,[...records,{...records[0],event_id:server.id}]).total_hadir,6);
+});

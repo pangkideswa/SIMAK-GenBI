@@ -1,3 +1,4 @@
+import { TiedPodium } from '../components/TiedPodium';
 import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -47,7 +48,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import html2canvas from 'html2canvas-pro';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ROSTER_60, DEFAULT_SEEDED_ATTENDANCES_60, DEFAULT_EVALUATIONS_60, computeEvaluationPredicate } from '../lib/defaultRoster';
-import { compareEvaluationRanking, evaluationRank } from '../lib/evaluationRules';
+import { compareEvaluationRanking, evaluationRank, podiumGroups } from '../lib/evaluationRules';
 import { serverAttendanceEnabled, submitServerAttendance } from '../lib/serverAttendance';
 import { resolveUserJabatan } from '../lib/roleMaster';
 import { uploadProofToGDrive } from '../lib/gdrive';
@@ -3946,15 +3947,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       )}
 
                       {/* Podium Spotlight: Top 3 */}
-                      {effectiveDivision === 'Semua' && divisionMembers.length >= 3 && (() => {
-                        const topThree = divisionMembers
-                          .slice()
-                          .sort(compareEvaluationRanking)
-                          .slice(0, 3);
-                        if (topThree.some((member, index) => evaluationRank(member.total_points, rankedMembers) !== index + 1) ||
-                            rankedMembers.filter((member) => member.total_points === topThree[2].total_points).length > 1) {
-                          return null;
+                      {effectiveDivision === 'Semua' && (() => {
+                        if (podiumGroups(rankedMembers).some(group => group.members.length > 1)) {
+                          return <TiedPodium members={rankedMembers} />;
                         }
+                        if (divisionMembers.length < 3) return null;
+                        const topThree = divisionMembers.slice().sort(compareEvaluationRanking).slice(0, 3);
                         return (
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             {/* Juara 2 (Perak) */}
