@@ -1,3 +1,5 @@
+import { ActiveMemberAward } from './ActiveMemberAward';
+import { KadivAward } from './KadivAward';
 import React, { useState, useEffect } from 'react';
 import {
   Award,
@@ -60,6 +62,7 @@ const DEFAULT_FALLBACK_BPH: BphCandidateItem[] = [
 ];
 
 export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
+  currentUser,
   members = [],
   onToast,
   readOnly = false,
@@ -299,7 +302,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                           Terbitkan Hall of Fame
                         </p>
                         <p className="text-[10px] text-slate-500">
-                          Tampilkan 8 peraih penghargaan &amp; pemenang voting BPH Terbaik ke anggota.
+                          Terbitkan Hall of Fame. Kadiv Terbaik dan Anggota Teraktif diumumkan terpisah oleh Super Admin.
                         </p>
                       </div>
                     </button>
@@ -320,6 +323,9 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
           </p>
         </div>
       )}
+
+      <ActiveMemberAward key={"active-"+safeState.academicYear} season={safeState.academicYear} management={currentUser?.role === 'superadmin'} />
+      <KadivAward key={safeState.academicYear} season={safeState.academicYear} management={currentUser?.role === 'superadmin'} />
 
       {/* Rekap Perolehan Suara E-Voting BPH Terbaik */}
       {(!readOnly || safeState.isPublished) && (
@@ -410,7 +416,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
       {/* Grid 8 Kartu Kategori Reward Mubes */}
       {(!readOnly || safeState.isPublished) && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {MUBES_AWARD_CATEGORIES.map((cat, idx) => {
+        {MUBES_AWARD_CATEGORIES.filter(cat => !['kadiv-terbaik','anggota-paling-aktif'].includes(cat.id)).map((cat, idx) => {
           const winner = winnersMap[cat.id] || DEFAULT_MUBES_AWARDS.winners[cat.id];
           const hasWinner = Boolean(winner?.winnerName);
 

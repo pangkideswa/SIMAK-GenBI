@@ -1,3 +1,5 @@
+import { ActiveMemberAward } from './ActiveMemberAward';
+import { KadivAward } from './KadivAward';
 import React, { useState, useEffect } from 'react';
 import {
   Trophy,
@@ -118,6 +120,8 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <ActiveMemberAward key={"active-"+safeState.academicYear} season={safeState.academicYear} />
+      <KadivAward key={safeState.academicYear} season={safeState.academicYear} />
       {/* 1. SEKSI E-VOTING BPH TERBAIK (Khusus pemilih non-BPH & hanya tampil saat dibuka oleh BPH/Super Admin) */}
       {!isBphUser && (
         !safeState.isVotingOpen ? (
@@ -253,12 +257,12 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
             <Lock className="w-8 h-8 text-slate-300 mx-auto" />
             <h4 className="text-sm font-bold text-slate-700">Penghargaan Masih Dirahasiakan</h4>
             <p className="text-xs text-slate-400 max-w-md mx-auto">
-              BPH sedang merampungkan kurasi dan voting. Pengumuman 8 peraih reward akan dibuka resmi saat prosesi awarding Musyawarah Besar berlangsung.
+              BPH sedang merampungkan kurasi dan voting. Pengumuman peraih reward akan dibuka resmi saat prosesi awarding Musyawarah Besar berlangsung.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {MUBES_AWARD_CATEGORIES.map((cat, idx) => {
+            {MUBES_AWARD_CATEGORIES.filter(cat => !['kadiv-terbaik','anggota-paling-aktif'].includes(cat.id)).map((cat, idx) => {
               const baseWinner = (safeState.winners && safeState.winners[cat.id]) || DEFAULT_MUBES_AWARDS.winners[cat.id];
               const topVotedBph =
                 cat.id === 'bph-terbaik' ? resolveTopVotedBphWinner(safeState, candidateList) : null;
