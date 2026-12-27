@@ -1,3 +1,5 @@
+import { useAgenda } from './AwardAgenda';
+import { Changes, usePractice, type Control } from './AwardSession';
 import { useEffect, useState } from 'react';
 import { Crown, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -52,7 +54,7 @@ type Head = {
   total: number;
   parts: number[];
 };
-type Round = {
+type Round = Control & {
   stage: keyof typeof stages;
   root?: boolean;
   kind?: string;
@@ -169,10 +171,11 @@ export function AwardBallot({
 }
 
 function Setup({ round, send }: { round: Round; send: Send }) {
-  const [rubric, setRubric] = useState(defaults);
+  const [rubric, setRubric] = useState(round.draftData?.rubric ?? defaults);
   const total = rubric.reduce((s, r) => s + r.weight, 0);
   const heads = round.heads || [];
-  const [agenda, setAgenda] = useState<string[]>([]);
+  const common = useAgenda();
+  const agenda = common.saved?.events ?? [];
   const valid =
     heads.length > 0 &&
     !!round.admins &&
@@ -184,6 +187,16 @@ function Setup({ round, send }: { round: Round; send: Send }) {
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
+        const save =
+          (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ===
+          'save';
+        if (save) {
+          const work = Object.fromEntries(
+            heads.map((h) => [h.person, data.getAll(h.person)]),
+          );
+          void send('save', { draft: { rubric, work } });
+          return;
+        }
         const work = Object.fromEntries(
           heads.map((h) => [h.person, data.getAll(h.person).map(Number)]),
         );
@@ -192,7 +205,13 @@ function Setup({ round, send }: { round: Round; send: Send }) {
             'Buka penilaian? Rubrik, bobot, penilai, agenda dan capaian akan dikunci untuk periode ini.',
           )
         )
-          void send('open', { rubric, work, agenda });
+          void send('open', {
+            rubric,
+            work,
+            agenda,
+            agendaVersion: common.saved?.version,
+            attendance: common.saved?.hits,
+          });
       }}
     >
       <details className={card}>
@@ -257,35 +276,11 @@ function Setup({ round, send }: { round: Round; send: Send }) {
           </div>
         ))}
       </details>
-      <fieldset className={card}>
-        <legend className="font-bold">Agenda wajib periode ini</legend>
-        <p>
-          Pilih kegiatan yang sudah selesai dan wajib diikuti semua divisi.
-          Periksa presensi di Supabase sebelum membuka penilaian.
-        </p>
-        {!round.agenda?.length && (
-          <p className="text-amber-800">Belum ada agenda Wajib yang ditutup.</p>
-        )}
-        {round.agenda?.map((ev) => (
-          <label key={ev.id} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={agenda.includes(ev.id)}
-              onChange={(e) =>
-                setAgenda(
-                  e.target.checked
-                    ? [...agenda, ev.id]
-                    : agenda.filter((id) => id !== ev.id),
-                )
-              }
-            />
-            {ev.title} ·{' '}
-            {new Date(ev.date).toLocaleDateString('id-ID', {
-              timeZone: 'Asia/Jakarta',
-            })}
-          </label>
-        ))}
-      </fieldset>
+      <p className={card}>
+        {common.ready
+          ? agenda.length + ' agenda dari pilihan bersama.'
+          : 'Simpan agenda bersama di atas sebelum membuka penilaian.'}
+      </p>
       <h4 className="font-bold">
         Capaian program kerja · {heads.length} Kadiv · {round.admins} BPH
       </h4>
@@ -316,6 +311,7 @@ function Setup({ round, send }: { round: Round; send: Send }) {
                     className={input + ' block w-full'}
                     type="number"
                     name={h.person}
+                    defaultValue={round.draftData?.work?.[h.person]?.[i]}
                     min={i ? 0 : 1}
                     required
                   />
@@ -325,12 +321,17 @@ function Setup({ round, send }: { round: Round; send: Send }) {
           </div>
         </div>
       ))}
-      <button
-        className={button}
-        disabled={!valid || total !== 100 || !agenda.length}
-      >
-        Kunci dan buka penilaian
+      <button type="submit" formNoValidate value="save" className={button}>
+        Simpan draf bersama
       </button>
+      {round.organizer && (
+        <button
+          className={button}
+          disabled={!valid || total !== 100 || !common.ready}
+        >
+          Kunci dan buka penilaian
+        </button>
+      )}
     </form>
   );
 }
@@ -380,7 +381,7 @@ function Progress({ round, send }: { round: Round; send: Send }) {
           ))}
         </div>
       ))}
-      {round.stage === 'open' && (
+      {round.organizer && round.stage === 'open' && (
         <button
           className={button}
           disabled={!heads.length || !heads.every((h) => h.ready)}
@@ -394,7 +395,7 @@ function Progress({ round, send }: { round: Round; send: Send }) {
           Tutup dan lihat rekap
         </button>
       )}
-      {round.stage === 'closed' && (
+      {round.organizer && round.stage === 'closed' && (
         <>
           {top.length > 1 && (
             <div className={card}>
@@ -450,6 +451,8 @@ export function KadivAward({
   season: string;
   management?: boolean;
 }) {
+  const practice = usePractice();
+  const shared = useAgenda();
   const [round, setRound] = useState<Round>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -457,13 +460,19 @@ export function KadivAward({
     setBusy(true);
     setError('');
     try {
-      const response = await supabase.rpc('kadiv_award', {
-        p_season: season,
-        p_action: action,
-        p_data: data,
-      });
+      const response = practice
+        ? practice.rpc('kadiv_award', season, action, {
+            ...data,
+            revision: round?.revision ?? 0,
+          })
+        : await supabase.rpc('kadiv_award', {
+            p_season: season,
+            p_action: action,
+            p_data: { ...data, revision: round?.revision ?? 0 },
+          });
       if (response.error) throw response.error;
       setRound(response.data as Round);
+      if (action === 'open') shared.refresh();
     } catch (err: any) {
       setError(
         err.code === 'PGRST202'
@@ -551,16 +560,33 @@ export function KadivAward({
           BPH, lalu keaktifan pribadi. Jika masih sama, BPH bermusyawarah.
         </p>
       </details>
+      {root && round && <Changes round={round} />}
       <fieldset disabled={busy} className="min-w-0 space-y-3">
+        {practice && round?.organizer && round.stage === 'open' && (
+          <button
+            type="button"
+            className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 font-semibold text-amber-950"
+            onClick={() => {
+              if (
+                confirm(
+                  'Lengkapi semua penilaian latihan yang kosong dengan skor 4?',
+                )
+              )
+                void send('fill');
+            }}
+          >
+            Isi contoh nilai yang belum masuk
+          </button>
+        )}
         {round &&
           root &&
           (round.stage === 'draft' ? (
-            <Setup round={round} send={send} />
+            <Setup key={round.revision} round={round} send={send} />
           ) : (
             <Progress round={round} send={send} />
           ))}
         {round &&
-          !round.root &&
+          (!round.root || (management && round.organizer)) &&
           round.stage === 'open' &&
           (round.heads?.length ? (
             round.heads.map((h) => (

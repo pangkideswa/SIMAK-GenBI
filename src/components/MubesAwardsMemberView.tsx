@@ -1,3 +1,4 @@
+import {PracticeNotice,usePractice} from './AwardSession';
 import { ActiveMemberAward } from './ActiveMemberAward';
 import { KadivAward } from './KadivAward';
 import React, { useState, useEffect } from 'react';
@@ -52,22 +53,28 @@ const DEFAULT_FALLBACK_BPH: BphCandidateMember[] = [
   { npm: '2414101058', fullName: 'Muhamad Fahmi', full_name: 'Muhamad Fahmi', jabatan: 'Penerima Beasiswa Baru', division: 'Belum Ada Divisi' },
 ];
 
-export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
+export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = (props) => {
+  const [reset,setReset]=useState(0);
+  useEffect(()=>{const refresh=()=>setReset(v=>v+1);window.addEventListener('reset-award-practice',refresh);return ()=>window.removeEventListener('reset-award-practice',refresh)},[]);
+  return <AwardsContent key={reset} {...props}/>;
+};
+const AwardsContent: React.FC<MubesAwardsMemberViewProps> = ({
   currentUser,
   bphMembers = [],
   onToast,
 }) => {
-  const [awardsState, setAwardsState] = useState<MubesAwardsState>(() => getMubesAwardsState());
+  const practice=usePractice();
+  const [awardsState, setAwardsState] = useState<MubesAwardsState>(() => (practice?.read() ?? getMubesAwardsState()));
   const [selectedBphNpm, setSelectedBphNpm] = useState<string>('');
   const [isSubmittingVote, setIsSubmittingVote] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const handleManualSync = async () => {
     setIsSyncing(true);
-    const cloud = await fetchMubesAwardsCloud();
+    const cloud = practice?practice.read():await fetchMubesAwardsCloud();
     setAwardsState(cloud);
     setIsSyncing(false);
-    if (onToast) onToast('Data penghargaan telah diperbarui dari server cloud.', 'info');
+    if (onToast) onToast(practice?'Data latihan dimuat ulang.':'Data penghargaan telah diperbarui dari server cloud.', 'info');
   };
 
   // Safe guarded state
@@ -78,6 +85,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
   const isBphUser = currentUser?.role === 'admin' || (currentUser?.division || '').toUpperCase() === 'BPH';
 
   useEffect(() => {
+    if(practice)return;
     const handleSync = () => setAwardsState(getMubesAwardsState());
     window.addEventListener('simak_awards_sync', handleSync);
     window.addEventListener('storage', handleSync);
@@ -100,10 +108,10 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
 
     setIsSubmittingVote(true);
     try {
-      const result = await submitBphVote(cleanUserNpm, selectedBphNpm);
+      const result = practice?practice.vote(cleanUserNpm,selectedBphNpm):await submitBphVote(cleanUserNpm, selectedBphNpm);
       if (result.success) {
         if (onToast) onToast(result.message, 'success');
-        setAwardsState(getMubesAwardsState());
+        setAwardsState((practice?.read() ?? getMubesAwardsState()));
       } else {
         if (onToast) onToast(result.message, 'error');
       }
@@ -120,6 +128,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <PracticeNotice/>
       <ActiveMemberAward key={"active-"+safeState.academicYear} season={safeState.academicYear} />
       <KadivAward key={safeState.academicYear} season={safeState.academicYear} />
       {/* 1. SEKSI E-VOTING BPH TERBAIK (Khusus pemilih non-BPH & hanya tampil saat dibuka oleh BPH/Super Admin) */}
@@ -131,7 +140,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
               Pemilihan BPH Terbaik Belum Dibuka
             </h3>
             <p className="text-xs text-slate-400 max-w-md mx-auto">
-              Sesi voting rahasia untuk memilih BPH Terbaik akan dibuka langsung oleh BPH / Super Admin saat acara Mubes Award berlangsung.
+              Sesi voting rahasia untuk memilih BPH Terbaik akan dibuka langsung oleh BPH saat acara Mubes Award berlangsung.
             </p>
           </div>
         ) : (
@@ -248,7 +257,7 @@ export const MubesAwardsMemberView: React.FC<MubesAwardsMemberViewProps> = ({
             title="Periksa pembaruan status dari server cloud"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-blue-600' : ''}`} />
-            <span className="hidden sm:inline">{isSyncing ? 'Memeriksa...' : 'Cek Status Cloud'}</span>
+            <span className="hidden sm:inline">{isSyncing ? 'Memeriksa...' : practice ? 'Muat latihan' : 'Cek Status Cloud'}</span>
           </button>
         </div>
 

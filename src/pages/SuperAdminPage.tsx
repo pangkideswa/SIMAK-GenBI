@@ -76,6 +76,7 @@ import { AdminDashboardPage } from './AdminDashboardPage';
 import DashboardPage from './DashboardPage';
 import { Footer } from '../components/Footer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
+import { Simulation } from '../components/AwardSession';
 import { MubesAwardsManager } from '../components/MubesAwardsManager';
 
 interface SuperAdminPageProps {
@@ -1653,7 +1654,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     <span>Mode Panel Operasional & Simulasi Peran</span>
                   </span>
                   <p className="text-xs text-slate-400 mt-1">
-                    Pilih tampilan BPH, Kepala Divisi, atau Anggota. Semua panel memakai data asli yang tersinkronisasi.
+                    Pilih tampilan BPH, Kepala Divisi, atau Anggota. Reward Mubes memakai data latihan terpisah. Panel lain tetap memakai data asli.
                   </p>
                 </div>
                 <button
@@ -1706,7 +1707,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   </button>
                 </div>
 
-                {panelRole !== 'bph' && (
+                {(
                   <select
                     value={simulatedDivision}
                     onChange={(e) => setSimulatedDivision(e.target.value as Division)}
@@ -1723,6 +1724,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
             </div>
 
             <div className="bg-white text-slate-900 rounded-3xl overflow-hidden shadow-2xl">
+              <Simulation.Provider value={{role:panelSimulatedUser.role,division:simulatedDivision}}>
               {panelRole === 'bph' ? (
                 <AdminDashboardPage
                   key={`panel-bph-${simulatedDivision}`}
@@ -1736,6 +1738,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   onLogout={onLogout}
                 />
               )}
+              </Simulation.Provider>
             </div>
           </div>
         )}

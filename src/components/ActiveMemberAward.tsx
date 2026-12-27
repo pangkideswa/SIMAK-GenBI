@@ -1,3 +1,5 @@
+import { useAgenda } from './AwardAgenda';
+import { Changes, usePractice, type Control } from './AwardSession';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { loadAgenda, syncTombstonesFromCloud } from '../lib/eventSync';
@@ -5,8 +7,6 @@ import { loadAwardAttendance } from '../lib/awardAttendance';
 import { normalizeStudentId } from '../lib/memberSync';
 import {
   activeMemberMetrics,
-  delegationEvent,
-  inPeriod,
   type AwardEvent,
 } from '../lib/activeMemberMetrics';
 import { AwardBallot } from './KadivAward';
@@ -39,7 +39,7 @@ type Candidate = {
   total: number;
   alfa: number;
 };
-type Round = {
+type Round = Control & {
   stage: keyof typeof stages;
   root?: boolean;
   members?: Candidate[];
@@ -62,6 +62,8 @@ export function ActiveMemberAward({
   season: string;
   management?: boolean;
 }) {
+  const practice = usePractice();
+  const shared = useAgenda();
   const [round, setRound] = useState<Round>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,11 +72,11 @@ export function ActiveMemberAward({
     rows: any[];
   }>();
   const year = Number(season.match(/20\d\d/)?.[0] || new Date().getFullYear());
-  const [start, setStart] = useState(year + '-07-01'),
-    [end, setEnd] = useState(year + 1 + '-06-30');
+  const start = shared.saved?.start ?? year + '-07-01',
+    end = shared.saved?.end ?? year + 1 + '-06-30';
   const [activityTarget, setActivity] = useState(5),
     [delegationTarget, setDelegation] = useState(3);
-  const [excluded, exclude] = useState<string[]>([]);
+
   const [query, search] = useState(''),
     [pending, onlyPending] = useState(false);
   const [choice, choose] = useState(''),
@@ -89,6 +91,24 @@ export function ActiveMemberAward({
     try {
       if (action === 'preview') {
         setSnapshot(undefined);
+        if (practice) {
+          const date = year + '-09-01T10:00:00+07:00';
+          setSnapshot({
+            events: [
+              { id: 'training', title: 'Rapat latihan', event_date: date },
+            ],
+            rows: [
+              {
+                user_id: 'member',
+                event_id: 'training',
+                status: 'hadir',
+                verified: true,
+                scanned_at: date,
+              },
+            ],
+          });
+          return;
+        }
         await syncTombstonesFromCloud();
         const response = await fetch('/events-cloud.json', {
           cache: 'no-store',
@@ -101,16 +121,28 @@ export function ActiveMemberAward({
         if (!rows.length)
           throw Error('Riwayat kosong. Periksa sumber data SIMAK.');
         setSnapshot({ events, rows });
-        exclude([]);
+
         return;
       }
-      const result = await supabase.rpc('active_member_award', {
-        p_season: season,
-        p_action: action,
-        p_data: data,
-      });
+      const result = practice
+        ? practice.rpc('active_member_award', season, action, {
+            ...data,
+            revision: round?.revision ?? 0,
+          })
+        : await supabase.rpc('active_member_award', {
+            p_season: season,
+            p_action: action,
+            p_data: { ...data, revision: round?.revision ?? 0 },
+          });
       if (result.error) throw result.error;
-      setRound(result.data as Round);
+      const updated = result.data as Round;
+      setRound(updated);
+      if (action === 'open') shared.refresh();
+      if (updated.stage === 'draft' && updated.draftData) {
+        const d = updated.draftData;
+        setActivity(d.activityTarget ?? 5);
+        setDelegation(d.delegationTarget ?? 3);
+      }
       setSnapshot(undefined);
     } catch (e: any) {
       setError(
@@ -125,13 +157,7 @@ export function ActiveMemberAward({
   useEffect(() => {
     void send('read');
   }, [season]);
-  const general =
-    snapshot?.events.filter(
-      (e) => !delegationEvent(e) && inPeriod(e.event_date, start, end),
-    ) || [];
-  const selected = new Set(
-    general.filter((e) => !excluded.includes(e.id)).map((e) => e.id),
-  );
+  const selected = new Set(shared.saved?.events ?? []);
   const metrics: Record<string, number[]> = {};
   if (snapshot)
     for (const m of members) {
@@ -149,6 +175,8 @@ export function ActiveMemberAward({
         start,
         end,
       );
+      metrics[m.person][0] = shared.saved?.hits[m.person] ?? 0;
+      metrics[m.person][3] = shared.saved?.alfa?.[m.person] ?? 0;
     }
   return (
     <section className="space-y-4 rounded-3xl border border-indigo-100 bg-white p-5 text-sm text-slate-800 shadow-sm">
@@ -196,33 +224,36 @@ export function ActiveMemberAward({
           delegasi
         </p>
       )}
+      {root && round && <Changes round={round} />}
       <fieldset disabled={busy} className="min-w-0 space-y-3">
+        {practice && round?.organizer && round.stage === 'open' && (
+          <button
+            type="button"
+            className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 font-semibold text-amber-950"
+            onClick={() => {
+              if (
+                confirm(
+                  'Lengkapi semua penilaian latihan yang kosong dengan skor 4?',
+                )
+              )
+                void send('fill');
+            }}
+          >
+            Isi contoh nilai yang belum masuk
+          </button>
+        )}
         {root && stage === 'draft' && (
           <>
-            <button className={button} onClick={() => send('preview')}>
+            <button
+              className={button}
+              disabled={!shared.ready}
+              onClick={() => send('preview')}
+            >
               Muat rekap SIMAK
             </button>
             {snapshot && (
               <>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <label>
-                    Mulai
-                    <input
-                      className={input}
-                      type="date"
-                      value={start}
-                      onChange={(e) => setStart(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Selesai
-                    <input
-                      className={input}
-                      type="date"
-                      value={end}
-                      onChange={(e) => setEnd(e.target.value)}
-                    />
-                  </label>
                   <label>
                     Target keaktifan
                     <input
@@ -244,26 +275,10 @@ export function ActiveMemberAward({
                     />
                   </label>
                 </div>
-                <strong>Agenda umum yang dihitung ({selected.size})</strong>
-                {general.map((e) => (
-                  <label className="block" key={e.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(e.id)}
-                      onChange={(ev) =>
-                        exclude(
-                          ev.target.checked
-                            ? excluded.filter((id) => id !== e.id)
-                            : [...excluded, e.id],
-                        )
-                      }
-                    />{' '}
-                    {e.title} · {e.event_date.slice(0, 10)}
-                  </label>
-                ))}
                 <p>
-                  Periksa kelengkapan data server, impor dan cache perangkat
-                  sebelum mengunci rekap. Delegasi dihitung terpisah.
+                  {selected.size} agenda bersama · {start} hingga {end} WIB.
+                  Hadir dari Supabase. Periksa juga kelengkapan impor keaktifan
+                  dan delegasi.
                 </p>
                 <div className="max-h-80 overflow-auto">
                   <table className="w-full text-left">
@@ -313,71 +328,89 @@ export function ActiveMemberAward({
                 </div>
                 <button
                   className={button}
-                  disabled={
-                    !selected.size ||
-                    !members.length ||
-                    members.some((m) => !normalizeStudentId(m.npm)) ||
-                    ![activityTarget, delegationTarget].every(
-                      (n) => Number.isInteger(n) && n > 0,
-                    )
-                  }
                   onClick={() =>
-                    confirm(
-                      'Kunci rekap dan buka penilaian? Data tidak bisa diubah setelah dibuka.',
-                    ) &&
-                    send('open', {
-                      settings: {
-                        events: [...selected],
-                        start,
-                        end,
+                    send('save', {
+                      draft: {
                         activityTarget,
                         delegationTarget,
                       },
-                      metrics,
                     })
                   }
                 >
-                  Kunci rekap dan buka penilaian
+                  Simpan draf target
                 </button>
+                {round?.organizer && (
+                  <button
+                    className={button}
+                    disabled={
+                      !shared.ready ||
+                      !members.length ||
+                      members.some((m) => !normalizeStudentId(m.npm)) ||
+                      ![activityTarget, delegationTarget].every(
+                        (n) => Number.isInteger(n) && n > 0,
+                      )
+                    }
+                    onClick={() =>
+                      confirm(
+                        'Kunci rekap dan agenda untuk kedua penghargaan, lalu buka penilaian Anggota Teraktif?',
+                      ) &&
+                      send('open', {
+                        agendaVersion: shared.saved?.version,
+                        settings: {
+                          events: [...selected],
+                          start,
+                          end,
+                          activityTarget,
+                          delegationTarget,
+                        },
+                        metrics,
+                      })
+                    }
+                  >
+                    Kunci rekap dan buka penilaian
+                  </button>
+                )}
               </>
             )}
           </>
         )}
-        {stage === 'open' && !round?.root && members.length > 0 && (
-          <>
-            <p>
-              {members.filter((m) => m.submitted).length} dari {members.length}{' '}
-              penilaian terkirim
-            </p>
-            <input
-              className={input}
-              placeholder="Cari nama atau divisi"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-            <label>
+        {stage === 'open' &&
+          (!round?.root || (management && round.organizer)) &&
+          members.length > 0 && (
+            <>
+              <p>
+                {members.filter((m) => m.submitted).length} dari{' '}
+                {members.length} penilaian terkirim
+              </p>
               <input
-                type="checkbox"
-                checked={pending}
-                onChange={(e) => onlyPending(e.target.checked)}
-              />{' '}
-              Hanya yang belum dinilai
-            </label>
-            {members.map((m) => (
-              <div
-                key={m.person}
-                hidden={
-                  (pending && m.submitted) ||
-                  !(m.name + ' ' + m.division)
-                    .toLowerCase()
-                    .includes(query.toLowerCase())
-                }
-              >
-                <AwardBallot head={m} criteria={criteria} send={send} />
-              </div>
-            ))}
-          </>
-        )}
+                className={input}
+                placeholder="Cari nama atau divisi"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <label>
+                <input
+                  type="checkbox"
+                  checked={pending}
+                  onChange={(e) => onlyPending(e.target.checked)}
+                />{' '}
+                Hanya yang belum dinilai
+              </label>
+              {members.map((m) => (
+                <div
+                  key={m.person}
+                  hidden={
+                    (pending && m.submitted) ||
+                    !(m.name + ' ' + m.division)
+                      .toLowerCase()
+                      .includes(query.toLowerCase())
+                  }
+                >
+                  <AwardBallot head={m} criteria={criteria} send={send} />
+                </div>
+              ))}
+            </>
+          )}
         {root && stage && stage !== 'draft' && (
           <>
             <div className="max-h-80 overflow-auto">
@@ -390,15 +423,16 @@ export function ActiveMemberAward({
                   · {m.received}/{m.expected} penilaian
                   {m.parts && (
                     <p>
-                      Hadir {m.parts[0].toFixed(2)} · Aktif {m.parts[1].toFixed(2)} · Delegasi{' '}
-                      {m.parts[2].toFixed(2)} · Penilai {m.parts[3].toFixed(2)} · Alfa {m.alfa} ·{' '}
+                      Hadir {m.parts[0].toFixed(2)} · Aktif{' '}
+                      {m.parts[1].toFixed(2)} · Delegasi {m.parts[2].toFixed(2)}{' '}
+                      · Penilai {m.parts[3].toFixed(2)} · Alfa {m.alfa} ·{' '}
                       <b>Total {m.total.toFixed(2)}</b>
                     </p>
                   )}
                 </div>
               ))}
             </div>
-            {stage === 'open' && (
+            {round?.organizer && stage === 'open' && (
               <button
                 className={button}
                 disabled={!members.length || members.some((m) => !m.ready)}
@@ -410,7 +444,7 @@ export function ActiveMemberAward({
                 Tutup penilaian
               </button>
             )}
-            {stage === 'closed' && (
+            {round?.organizer && stage === 'closed' && (
               <>
                 {leaders.length > 1 && (
                   <>

@@ -1,3 +1,5 @@
+import { AwardAgenda } from './AwardAgenda';
+import {PracticeNotice,usePractice} from './AwardSession';
 import { ActiveMemberAward } from './ActiveMemberAward';
 import { KadivAward } from './KadivAward';
 import React, { useState, useEffect } from 'react';
@@ -61,13 +63,21 @@ const DEFAULT_FALLBACK_BPH: BphCandidateItem[] = [
   { npm: '2414101058', fullName: 'Muhamad Fahmi', full_name: 'Muhamad Fahmi', jabatan: 'Penerima Beasiswa Baru', division: 'Belum Ada Divisi' },
 ];
 
-export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
+export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = (props) => {
+  const [reset,setReset]=useState(0);
+  useEffect(()=>{const refresh=()=>setReset(v=>v+1);window.addEventListener('reset-award-practice',refresh);return ()=>window.removeEventListener('reset-award-practice',refresh)},[]);
+  return <AwardsContent key={reset} {...props}/>;
+};
+const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
   currentUser,
   members = [],
   onToast,
-  readOnly = false,
+  readOnly: restricted = false,
 }) => {
-  const [awardsState, setAwardsState] = useState<MubesAwardsState>(() => getMubesAwardsState());
+  const practice=usePractice();
+  const readOnly = restricted || currentUser?.role !== 'admin';
+  const monitor = currentUser?.role === 'superadmin';
+  const [awardsState, setAwardsState] = useState<MubesAwardsState>(() => (practice?.read() ?? getMubesAwardsState()));
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
 
   // Form edit pemenang
@@ -86,6 +96,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
   const [showPublishMenu, setShowPublishMenu] = useState(false);
 
   useEffect(() => {
+    if(practice)return;
     const handleSync = () => setAwardsState(getMubesAwardsState());
     window.addEventListener('simak_awards_sync', handleSync);
     window.addEventListener('storage', handleSync);
@@ -103,9 +114,10 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
     setIsTogglingPublish(true);
     setShowPublishMenu(false);
     try {
-      const nextState = await toggleVotingOpen(openNext);
+      const nextState = practice?practice.save({isVotingOpen:openNext}):await toggleVotingOpen(openNext);
       setAwardsState(nextState);
-      if (onToast) {
+      if (practice) {onToast?.('Simulasi diperbarui di tab ini.','success');}
+      else if (onToast) {
         onToast(
           nextState.isVotingOpen
             ? 'Voting BPH Terbaik resmi DIBUKA untuk anggota & tersinkron ke cloud.'
@@ -124,9 +136,10 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
     setIsTogglingPublish(true);
     setShowPublishMenu(false);
     try {
-      const nextState = await toggleAwardsPublish(publishNext, bphCandidates, { alsoOpenVoting });
+      const nextState = practice?practice.publish(publishNext,bphCandidates,alsoOpenVoting):await toggleAwardsPublish(publishNext, bphCandidates, { alsoOpenVoting });
       setAwardsState(nextState);
-      if (onToast) {
+      if (practice) {onToast?.('Simulasi diperbarui di tab ini.','success');}
+      else if (onToast) {
         onToast(
           nextState.isPublished
             ? 'Hall of Fame Penghargaan Mubes resmi DITERBITKAN ke seluruh anggota.'
@@ -156,16 +169,18 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
     if (!editingCategory || !winnerName.trim()) return;
 
     try {
-      const nextState = await setCategoryWinner(editingCategory, {
+      const edited = {
         winnerName: winnerName.trim(),
         winnerDivision: winnerDivision.trim(),
         winnerNpm: winnerNpm.trim(),
         notes: winnerNotes.trim(),
-      });
+      };
+      const nextState=practice?practice.save({winners:{...winnersMap,[editingCategory]:{...winnersMap[editingCategory],...edited}}}):await setCategoryWinner(editingCategory,edited);
 
       setAwardsState(nextState);
       setEditingCategory(null);
-      if (onToast) {
+      if (practice) {onToast?.('Simulasi diperbarui di tab ini.','success');}
+      else if (onToast) {
         onToast('Pemenang penghargaan berhasil diperbarui & tersinkron!', 'success');
       }
     } catch {
@@ -193,6 +208,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
 
   return (
     <div className="space-y-6">
+      <PracticeNotice/>
       {/* Header Panel Awards */}
       <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 p-6 sm:p-8 rounded-[32px] text-white shadow-xl relative border border-indigo-900/50">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -302,7 +318,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
                           Terbitkan Hall of Fame
                         </p>
                         <p className="text-[10px] text-slate-500">
-                          Terbitkan Hall of Fame. Kadiv Terbaik dan Anggota Teraktif diumumkan terpisah oleh Super Admin.
+                          Terbitkan Hall of Fame. Kadiv Terbaik dan Anggota Teraktif diumumkan terpisah oleh BPH.
                         </p>
                       </div>
                     </button>
@@ -324,11 +340,20 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
         </div>
       )}
 
-      <ActiveMemberAward key={"active-"+safeState.academicYear} season={safeState.academicYear} management={currentUser?.role === 'superadmin'} />
-      <KadivAward key={safeState.academicYear} season={safeState.academicYear} management={currentUser?.role === 'superadmin'} />
+      {monitor || !readOnly ? (
+        <AwardAgenda key={safeState.academicYear} season={safeState.academicYear}>
+          <ActiveMemberAward season={safeState.academicYear} management />
+          <KadivAward season={safeState.academicYear} management />
+        </AwardAgenda>
+      ) : (
+        <>
+          <ActiveMemberAward season={safeState.academicYear} />
+          <KadivAward season={safeState.academicYear} />
+        </>
+      )}
 
       {/* Rekap Perolehan Suara E-Voting BPH Terbaik */}
-      {(!readOnly || safeState.isPublished) && (
+      {(!readOnly || monitor || safeState.isPublished) && (
       <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -350,9 +375,9 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
               type="button"
               onClick={async () => {
                 if (confirm('Reset seluruh perolehan suara voting BPH ke 0?')) {
-                  const resetState = await resetBphVotes();
+                  const resetState = practice?practice.save({voterNpms:[],bphVotes:{}}):await resetBphVotes();
                   setAwardsState(resetState);
-                  if (onToast) onToast('Perolehan suara voting BPH berhasil direset ke 0 & tersinkron!', 'info');
+                  if (onToast) onToast(practice?'Suara simulasi direset.':'Perolehan suara voting BPH berhasil direset ke 0 & tersinkron!', 'info');
                 }
               }}
               className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 text-xs font-bold transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
@@ -414,7 +439,7 @@ export const MubesAwardsManager: React.FC<MubesAwardsManagerProps> = ({
       )}
 
       {/* Grid 8 Kartu Kategori Reward Mubes */}
-      {(!readOnly || safeState.isPublished) && (
+      {(!readOnly || monitor || safeState.isPublished) && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {MUBES_AWARD_CATEGORIES.filter(cat => !['kadiv-terbaik','anggota-paling-aktif'].includes(cat.id)).map((cat, idx) => {
           const winner = winnersMap[cat.id] || DEFAULT_MUBES_AWARDS.winners[cat.id];
