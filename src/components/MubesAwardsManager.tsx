@@ -1,3 +1,4 @@
+import { SoftDialog } from './SoftDialog';
 import { AwardAgenda } from './AwardAgenda';
 import {PracticeNotice,usePractice} from './AwardSession';
 import { ActiveMemberAward } from './ActiveMemberAward';
@@ -334,7 +335,7 @@ const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
         <div className="bg-amber-50 border border-amber-200 rounded-3xl p-6 text-center space-y-2">
           <Lock className="w-8 h-8 text-amber-600 mx-auto" />
           <h3 className="text-sm font-black text-amber-900">Penghargaan Belum Diterbitkan</h3>
-          <p className="text-xs text-amber-800/80 max-w-md mx-auto">
+          <p className="text-sm leading-relaxed text-amber-800 max-w-md mx-auto">
             Rekap voting dan daftar pemenang Reward Mubes masih dalam kurasi BPH. Hall of Fame akan tampil setelah diterbitkan.
           </p>
         </div>
@@ -354,7 +355,7 @@ const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
 
       {/* Rekap Perolehan Suara E-Voting BPH Terbaik */}
       {(!readOnly || monitor || safeState.isPublished) && (
-      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
+      <div className="mubes-panel bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100">
@@ -448,7 +449,7 @@ const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
           return (
             <div
               key={cat.id}
-              className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition space-y-3 relative group"
+              className="mubes-panel bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition space-y-3 relative group"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -512,9 +513,9 @@ const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
 
       {/* Modal Dialog Edit / Tetapkan Pemenang */}
       {!readOnly && editingCategory && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Penetapan penghargaan" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setEditingCategory(null)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -600,7 +601,7 @@ const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
     </div>
   );

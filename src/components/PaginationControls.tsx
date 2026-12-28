@@ -19,7 +19,7 @@ export function PaginationControls({
 
   return (
     <div
-      className={`flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80 ${className}`}
+      className={`pagination-controls flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80 ${className}`}
     >
       <button
         type="button"

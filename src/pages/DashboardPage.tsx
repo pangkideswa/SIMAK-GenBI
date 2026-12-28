@@ -1,4 +1,9 @@
 import { TiedPodium } from '../components/TiedPodium';
+import { ThemeToggle, useSimakTheme } from '../components/SimakTheme';
+import { SoftToast } from '../components/SoftToast';
+import { SoftDialog } from '../components/SoftDialog';
+import { tiltHandlers } from '../components/tiltHandlers';
+import { DashboardBanner } from '../components/DashboardBanner';
 import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -21,7 +26,6 @@ import {
   Hourglass,
   CalendarX,
   Wifi,
-  Info,
   ShieldCheck,
   User,
   Settings,
@@ -40,8 +44,6 @@ import {
   Bell,
   Trash2,
   Lock,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -90,6 +92,8 @@ import { getPointSettings, syncPointSettingsFromCloud } from '../lib/pointSettin
 import { computeEvaluationTotals, filterEvaluationEvents, mergeServerAttendance, resolveAttendance } from '../lib/evaluationCalc';
 import { getActivePeriod, AcademicPeriod } from '../lib/periodSync';
 import type { Event as EventType, MemberEvaluation, EvaluationPredicate, Role } from '../types/database';
+
+const evaluationTilt = tiltHandlers(0.45);
 
 interface DashboardPageProps {
   user: {
@@ -254,6 +258,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onLogout,
   onSwitchToAdminView,
 }) => {
+  const [theme, changeTheme] = useSimakTheme();
   const rawCurrentNpm = user.npm || user.nim || '-';
   const currentNpm = rawCurrentNpm;
 
@@ -389,6 +394,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Active Tab & Filter Leaderboard
   const [activeTab, setActiveTab] = useState<'events' | 'history' | 'leaderboard' | 'mubes-awards' | 'tiers'>('events');
+  const isMoreTab = activeTab === 'tiers' || activeTab === 'mubes-awards';
   const [agendaPage, setAgendaPage] = useState(1);
   const totalAgendaPages = Math.max(1, Math.ceil(agendaEvents.length / 5));
   const safeAgendaPage = Math.min(agendaPage, totalAgendaPages);
@@ -3060,28 +3066,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
-      {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
-      {toast && (
-        <div
-          className={`fixed top-5 z-50 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center gap-2.5 text-xs font-bold animate-in slide-in-from-top-4 duration-300 ${
-            toast.type === 'error'
-              ? 'bg-rose-600/95 text-white border-rose-400/50 shadow-rose-950/40'
-              : toast.type === 'info' || toast.type === 'warning'
-              ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-amber-950/30 font-extrabold'
-              : 'bg-emerald-600/95 text-white border-emerald-400/50 shadow-emerald-950/40'
-          }`}
-        >
-          {toast.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
-          ) : toast.type === 'info' || toast.type === 'warning' ? (
-            <Info className="w-4 h-4 text-slate-950 shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-100 shrink-0" />
-          )}
-          <span>{toast.message}</span>
-        </div>
-      )}
+    <div data-ui-theme={theme} data-dashboard="member" className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
+      {toast && <SoftToast {...toast} />}
 
       {/* Switch Banner jika BPH sedang melihat tampilan anggota */}
       {onSwitchToAdminView && (
@@ -3104,7 +3090,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       {/* Main Container Responsif (Full-width Header & Footer, Max-7XL Content) */}
       <div className="w-full min-h-screen flex flex-col">
         {/* Sticky Header Glassmorphism PWA */}
-        <header className="sticky top-0 z-30 w-full px-4 sm:px-8 py-3.5 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
+        <header className="dashboard-header sticky top-0 z-30 w-full px-4 sm:px-8 py-3.5 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
           <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white p-1.5 shadow-md shadow-blue-600/10 ring-2 ring-blue-100 border border-slate-100 flex items-center justify-center">
@@ -3145,6 +3131,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </span>
             )}
 
+            <ThemeToggle theme={theme} onChange={changeTheme} />
             {/* Tombol Lonceng Notifikasi PWA */}
             <button
               onClick={handleTogglePushNotification}
@@ -3219,23 +3206,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           )}
 
-          {/* Greeting Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                Halo, {profile.fullName}
-              </h2>
-              {profile.division === 'Belum Ada Divisi' && (
-                <p className="mt-1 text-sm text-slate-600">Divisi belum ditetapkan oleh BPH.</p>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/90 border border-slate-200 shadow-xs text-slate-700">
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                <span>{currentPeriod.name.startsWith('Semester') ? currentPeriod.name : `Semester ${currentPeriod.semester} ${currentPeriod.academicYear}`}</span>
-              </span>
-            </div>
-          </div>
+          <DashboardBanner>
+            <h2>Halo, {profile.fullName}</h2>
+            <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-cyan-100 sm:text-sm">
+              <ShieldCheck className="size-4 shrink-0 text-cyan-300" />
+              {currentPeriod.name.startsWith('Semester') ? currentPeriod.name : `Semester ${currentPeriod.semester} ${currentPeriod.academicYear}`}
+            </p>
+            {profile.division === 'Belum Ada Divisi' && (
+              <p className="mt-1 text-sm">Divisi belum ditetapkan oleh BPH.</p>
+            )}
+          </DashboardBanner>
 
           {/* GRID LAYOUT: Desktop 12 Kolom (5 Kolom Kiri, 7 Kolom Kanan), Mobile Vertikal */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 items-start">
@@ -3245,7 +3225,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="md:col-span-5 space-y-4">
               {/* Header Tab Pilihan Sisi Kartu (Depan / Belakang) */}
               <div className="flex items-center justify-between px-1 gap-1.5 flex-nowrap">
-                <div className="flex items-center gap-1 p-1 rounded-2xl bg-white/80 border border-slate-200/80 shadow-xs shrink-0">
+                <div className="dashboard-tabs flex items-center gap-1 p-1 rounded-2xl bg-white/80 border border-slate-200/80 shadow-xs shrink-0">
                   <button
                     type="button"
                     onClick={() => setCardSide('front')}
@@ -3286,7 +3266,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
 
               {/* KARTU IDENTITAS VERTIKAL RESMI SIMAK GENBI (LANYARD SMART ID CARD) */}
-              <div ref={cardStageRef} className="relative w-full">
+              <div data-id-card ref={cardStageRef} className="relative w-full">
                 <LanyardBadge
                   front={renderIdCardFace('front')}
                   back={renderIdCardFace('back')}
@@ -3307,14 +3287,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </p>
 
               {/* Quick Actions (Presensi QR, Tugas Delegasi BI Wilayah 9 & 10, Ajukan Izin) */}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div className="member-actions grid grid-cols-2 gap-2.5 md:grid-cols-3">
                 <button
                   onClick={() => {
                     isProcessingScanRef.current = false;
                     setShowScanModal(true);
                     setScannerMessage(null);
                   }}
-                  className="hidden items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-slate-800 shadow-sm transition-colors active:scale-[0.98] sm:flex"
+                  className="hidden items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-slate-800 shadow-sm transition-colors active:scale-[0.98] md:flex"
                 >
                   <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition shadow-xs shrink-0">
                     <ScanLine className="w-5 h-5" />
@@ -3337,7 +3317,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <Award className="w-5 h-5 text-amber-600 group-hover:text-slate-950 transition" />
                   </div>
                   <div className="text-left flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
                       <span className="block text-xs font-black leading-tight text-slate-900">Tugas Delegasi</span>
                       <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 text-[9px] font-black shadow-xs shrink-0 tracking-tight">
                         +{pointSettings.delegasiPoints} P
@@ -3372,8 +3352,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {/* KOLOM KANAN (md:col-span-7): EVALUASI, AGENDA, & RIWAYAT */}
             {/* ======================================================== */}
             <div className="md:col-span-7 space-y-5">
-              {/* Kartu Evaluasi Keaktifan (Glassmorphism + Dynamic Progress) */}
-              <div className="p-5 sm:p-6 rounded-[28px] bg-white/90 backdrop-blur-xl border border-white ring-1 ring-slate-900/5 shadow-xl shadow-slate-200/50 space-y-5">
+              {/* Kartu Evaluasi Keaktifan */}
+              <div {...evaluationTilt} className="member-evaluation dashboard-surface p-4 sm:p-6 rounded-[28px] border space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="p-2.5 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/80 shadow-xs shrink-0">
@@ -3388,7 +3368,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
 
                 {/* Status Evaluasi & Tingkat Kehadiran (Angka poin bersifat internal BPH) */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/70">
+                <div className="member-status flex flex-wrap items-center justify-between gap-2.5 p-3.5 rounded-2xl">
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                       Status:
@@ -3411,8 +3391,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
 
                 {/* Metric counters */}
-                <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 text-center">
-                  <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100 transition hover:bg-slate-100/60">
+                <div className="member-metrics grid grid-cols-3 gap-2.5 text-center">
+                  <div className="rounded-2xl px-1 py-3 sm:px-3">
                     <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                       Hadir Kegiatan
                     </span>
@@ -3420,7 +3400,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       {evaluation.total_hadir} <span className="text-xs font-medium text-slate-400">kali</span>
                     </span>
                   </div>
-                  <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100 transition hover:bg-slate-100/60">
+                  <div className="rounded-2xl px-1 py-3 sm:px-3">
                     <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                       Izin Resmi
                     </span>
@@ -3428,7 +3408,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       {evaluation.total_izin} <span className="text-xs font-medium text-slate-400">kali</span>
                     </span>
                   </div>
-                  <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100 transition hover:bg-slate-100/60">
+                  <div className="rounded-2xl px-1 py-3 sm:px-3">
                     <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                       Alfa / Absen
                     </span>
@@ -3443,7 +3423,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               {/* Navigation Tabs (Agenda vs Riwayat vs Panduan Poin) */}
               <div className="space-y-3">
                 {/* Banner Notifikasi Pengumuman Resmi Mubes jika sudah diterbitkan */}
-                {awardsState.isPublished && (
+                {awardsState.isPublished && !isMoreTab && (
                   <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 text-slate-950 shadow-md shadow-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-in slide-in-from-top-2 duration-300">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-white/90 p-1.5 flex items-center justify-center shrink-0 shadow-xs">
@@ -3464,20 +3444,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         setActiveTab('mubes-awards');
                         fetchMubesAwardsCloud();
                       }}
-                      className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-white text-xs font-black shadow-xs transition cursor-pointer shrink-0"
+                      className="md:hidden self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-white text-xs font-black shadow-xs transition cursor-pointer shrink-0"
                     >
                       Buka Hall of Fame &rarr;
                     </button>
                   </div>
                 )}
 
-                <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
+                <div
+                  role="group"
+                  aria-label="Menu anggota"
+                  className={`dashboard-tabs gap-1 rounded-2xl border border-slate-200/80 p-1 md:flex ${isMoreTab ? 'flex' : 'hidden'}`}
+                >
                   <button
                     onClick={() => {
                       setActiveTab('events');
                       setAgendaPage(1);
                     }}
-                    className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
+                    className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold hidden md:flex items-center justify-center transition cursor-pointer ${
                       activeTab === 'events'
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                         : 'text-slate-600 hover:text-slate-900'
@@ -3491,7 +3475,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       setActiveTab('history');
                       setHistoryPage(1);
                     }}
-                    className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
+                    className={`flex-1 min-w-[90px] py-2 rounded-xl text-xs font-extrabold hidden md:flex items-center justify-center transition cursor-pointer ${
                       activeTab === 'history'
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                         : 'text-slate-600 hover:text-slate-900'
@@ -3505,7 +3489,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       setActiveTab('leaderboard');
                       fetchLeaderboard();
                     }}
-                    className={`flex-1 min-w-[105px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${
+                    className={`flex-1 min-w-[105px] py-2 rounded-xl text-xs font-extrabold hidden md:flex items-center justify-center gap-1 transition cursor-pointer ${
                       activeTab === 'leaderboard'
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                         : 'text-slate-600 hover:text-slate-900'
@@ -3518,11 +3502,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </button>
 
                   <button
+                    aria-pressed={activeTab === 'mubes-awards'}
                     onClick={() => {
                       setActiveTab('mubes-awards');
                       fetchMubesAwardsCloud();
                     }}
-                    className={`flex-1 min-w-[115px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer relative ${
+                    className={`flex-1 max-md:min-h-11 min-w-[115px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer relative ${
                       activeTab === 'mubes-awards'
                         ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/20'
                         : 'text-amber-800 bg-amber-50 hover:bg-amber-100'
@@ -3535,8 +3520,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </button>
 
                   <button
+                    aria-pressed={activeTab === 'tiers'}
                     onClick={() => setActiveTab('tiers')}
-                    className={`flex-1 min-w-[85px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
+                    className={`flex-1 max-md:min-h-11 max-md:order-first min-w-[85px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
                       activeTab === 'tiers'
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                         : 'text-slate-600 hover:text-slate-900'
@@ -3579,12 +3565,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           return (
                             <div
                               key={agenda.id}
-                              className={`space-y-3 rounded-2xl border bg-white p-4 shadow-sm transition-colors ${
+                              className={`member-agenda dashboard-surface space-y-3 rounded-2xl border p-4 ${
                                 isAlreadyAttended
-                                  ? 'border-emerald-300 bg-emerald-50/30'
+                                  ? 'border-emerald-300'
                                   : isAlreadyIzin
-                                  ? 'border-blue-300 bg-blue-50/20'
-                                  : 'border-slate-200 hover:border-slate-300'
+                                  ? 'border-blue-300'
+                                  : 'border-white'
                               }`}
                             >
                               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -3651,7 +3637,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                   <span>{agenda.location_name || 'Kampus Universitas Majalengka'}</span>
                                 </div>
                               </div>
-                              <div className="pt-2 border-t border-slate-100 flex justify-end text-[11px]">
+                              <div className="pt-2 border-t border-slate-100 flex justify-end text-[11px] max-[1350px]:pr-10">
                                 <button
                                   type="button"
                                   onClick={() => handleShareWhatsApp(agenda)}
@@ -3666,31 +3652,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         })}
                       </div>
                     )}
-                    {totalAgendaPages > 1 && (
-                      <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80">
-                        <button
-                          type="button"
-                          onClick={() => setAgendaPage((p) => Math.max(1, p - 1))}
-                          disabled={safeAgendaPage <= 1}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                          Sebelumnya
-                        </button>
-                        <span className="text-[11px] font-bold text-slate-500">
-                          Halaman {safeAgendaPage} dari {totalAgendaPages}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setAgendaPage((p) => Math.min(totalAgendaPages, p + 1))}
-                          disabled={safeAgendaPage >= totalAgendaPages}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          Berikutnya
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
+                    <PaginationControls
+                      page={safeAgendaPage}
+                      totalPages={totalAgendaPages}
+                      onPageChange={setAgendaPage}
+                    />
                   </div>
                 )}
 
@@ -3732,7 +3698,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           return (
                             <div
                               key={att.id}
-                              className="p-4 rounded-2xl bg-white/90 backdrop-blur-md border border-white ring-1 ring-slate-900/5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                              className="dashboard-surface p-4 rounded-2xl border border-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                             >
                               <div className="space-y-1">
                                 <div className="flex items-center gap-2">
@@ -3809,31 +3775,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         })}
                       </div>
                     )}
-                    {totalHistoryPages > 1 && (
-                      <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80">
-                        <button
-                          type="button"
-                          onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
-                          disabled={safeHistoryPage <= 1}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                          Sebelumnya
-                        </button>
-                        <span className="text-[11px] font-bold text-slate-500">
-                          Halaman {safeHistoryPage} dari {totalHistoryPages}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
-                          disabled={safeHistoryPage >= totalHistoryPages}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          Berikutnya
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
+                    <PaginationControls
+                      page={safeHistoryPage}
+                      totalPages={totalHistoryPages}
+                      onPageChange={setHistoryPage}
+                    />
                   </div>
                 )}
 
@@ -4287,52 +4233,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 {/* TAB 5: PANDUAN TIER & SISTEM POIN */}
                 {activeTab === 'tiers' && (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3 md:hidden">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('mubes-awards');
-                          fetchMubesAwardsCloud();
-                        }}
-                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
-                      >
-                        <Award className="h-5 w-5 text-amber-600" aria-hidden="true" />
-                        Reward Mubes
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowProfileModal(true)}
-                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
-                      >
-                        <User className="h-5 w-5 text-blue-600" aria-hidden="true" />
-                        Profil
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowIzinModal(true);
-                          setIzinSuccess(false);
-                        }}
-                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
-                      >
-                        <FileText className="h-5 w-5 text-indigo-600" aria-hidden="true" />
-                        Ajukan izin
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowDelegasiModal(true);
-                          setDelegasiSuccess(false);
-                        }}
-                        className="flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-800 shadow-sm"
-                      >
-                        <Briefcase className="h-5 w-5 text-emerald-600" aria-hidden="true" />
-                        Delegasi
-                      </button>
-                    </div>
-
-                    <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="dashboard-surface space-y-4 rounded-3xl border border-white p-5">
                     <div>
                       <h4 className="text-sm font-semibold text-slate-900">
                         Pedoman keaktifan
@@ -4370,7 +4271,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         </p>
                       </div>
                     </div>
-                    </div>
                   </div>
                 )}
               </div>
@@ -4383,7 +4283,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       </div>
 
       <MobileBottomNav
-        activeId={activeTab}
+        activeId={isMoreTab ? 'tiers' : activeTab}
         items={[
           {
             id: 'events',
@@ -4427,16 +4327,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             id: 'tiers',
             label: 'Lainnya',
             icon: Settings,
-            onSelect: () => setActiveTab('tiers'),
+            onSelect: () => { if (!isMoreTab) setActiveTab('tiers'); },
           },
         ]}
       />
 
       {/* Modal ID QR Anggota (High-Res Digital Stamp) */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="QR anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-5 text-center relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowQrModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -4455,7 +4355,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </p>
             </div>
 
-            <div className="mx-auto w-56 h-56 bg-white p-4 rounded-3xl border-2 border-dashed border-blue-500 flex flex-col items-center justify-center shadow-inner relative group">
+            <div data-qr className="mx-auto w-56 h-56 bg-white p-4 rounded-3xl border-2 border-dashed border-blue-500 flex flex-col items-center justify-center shadow-inner relative group">
               <QRCodeSVG
                 value={`GENBI-MEMBER:${profile.id}:${profile.npm || profile.nim}:${profile.division}`}
                 size={180}
@@ -4475,14 +4375,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Tunjukkan QR Code ini ke petugas absensi saat kegiatan offline berlangsung di kampus.
             </p>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Presensi QR (Live Camera Scanner Viewfinder + Manual Input) */}
       {showScanModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Presensi" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 text-center relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => {
                 isProcessingScanRef.current = false;
                 setShowScanModal(false);
@@ -4645,20 +4545,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </form>
             )}
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* ======================================================== */}
       {/* POP-UP NOTIFIKASI BERHASIL PRESENSI & POIN MASUK KE LEADERBOARD */}
       {/* ======================================================== */}
       {showSuccessModal && attendanceSuccessData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in">
+        <SoftDialog label="Presensi berhasil" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl relative border border-slate-100 max-h-[90vh] overflow-y-auto overflow-x-hidden text-center space-y-4">
             {/* Visual Ambient Glow */}
             <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-amber-400/20 blur-2xl pointer-events-none" />
             <div className="absolute -bottom-12 -left-12 w-40 h-40 rounded-full bg-emerald-400/20 blur-2xl pointer-events-none" />
 
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowSuccessModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer z-10"
             >
@@ -4762,14 +4662,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Ajukan Izin */}
       {showIzinModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Ajukan izin" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => {
                 setShowIzinModal(false);
                 setIzinSuccess(false);
@@ -4962,14 +4862,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Presensi Tugas Delegasi Bank Indonesia (Wilayah 9 & 10 Ciayumajakuning) */}
       {showDelegasiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Tugas delegasi" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[92vh] flex flex-col">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => {
                 setShowDelegasiModal(false);
                 setDelegasiSuccess(false);
@@ -5172,14 +5072,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Pengaturan Profil Anggota */}
       {showProfileModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Profil anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-white p-5 sm:p-7 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowProfileModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -5440,7 +5340,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Hidden File Input untuk Unggah Foto Profil Anggota */}

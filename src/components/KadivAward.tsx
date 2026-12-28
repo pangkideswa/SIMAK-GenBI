@@ -489,7 +489,7 @@ export function KadivAward({
   const rubric = round?.rubric || defaults;
   const root = management && round?.root;
   return (
-    <section className="space-y-4 rounded-3xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-slate-800 sm:p-6">
+    <section className="mubes-panel space-y-4 rounded-3xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-slate-800 sm:p-6">
       <div className="flex items-center gap-3">
         <Crown className="shrink-0 text-indigo-700" />
         <div className="flex-1">

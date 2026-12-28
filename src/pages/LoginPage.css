@@ -1,0 +1,237 @@
+.login-campus {
+  transform: scale(1.035);
+  transition: translate 900ms ease-out, opacity 700ms;
+}
+
+.login-tint {
+  background:
+    linear-gradient(0deg, #041838 0%, #071d49aa 25%, transparent 72%, #051f494d),
+    linear-gradient(100deg, #031c49f5 0%, #07316ec7 26%, #104e963d 60%, #09336b77);
+}
+
+@media (width < 64rem) {
+  .login-tint {
+    background: linear-gradient(#062455aa, #0a367889 40%, #041838);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-soft-ui] .login-panel {
+    transition: transform 220ms ease-out;
+  }
+
+  [data-soft-ui] .login-panel:not(:has(input:focus)) {
+    transform: perspective(1050px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  }
+
+  .login-panel,
+  .login-intro > * {
+    animation: login-appear 650ms cubic-bezier(.2,.7,.2,1) both;
+  }
+
+  .login-intro > :nth-child(2) { animation-delay: 120ms; }
+  .login-intro > :nth-child(3) { animation-delay: 240ms; }
+
+  .wind-trail {
+    stroke-dasharray: 130 330;
+    stroke-width: 1.8;
+    filter: drop-shadow(0 0 4px #31d8ff);
+    animation: wind-flow 8s linear infinite;
+  }
+
+  .wind-trail:nth-child(8) { animation-delay: -3s; }
+  .wind-trail:nth-child(15) { animation-delay: -5s; }
+  .wind-trail:nth-child(22) { animation-delay: -7s; }
+}
+
+@keyframes login-appear {
+  from { opacity: 0; translate: 0 18px; }
+}
+
+@keyframes wind-flow {
+  to { stroke-dashoffset: -460; }
+}
+
+@media (width >= 64rem) {
+  .login-campus {
+    right: 0;
+    object-position: 100% top;
+    mask-image: linear-gradient(to right, black 68%, transparent 100%);
+    margin-right: 9%;
+  }
+}
+
+/* The preview changes only surface treatments, keeping dimensions identical. */
+[data-soft-ui] {
+  --panel-top: #f5f8fd;
+  --panel-bottom: #e6edf7;
+  --field: #edf2f9;
+  --edge: #bdcbde;
+  --shade: #9cadc766;
+  --shine: #ffffffed;
+  --icon: #59708e;
+  --focus: #155dfc;
+}
+
+[data-soft-ui="dark"] {
+  --panel-top: #1c304e;
+  --panel-bottom: #101d34;
+  --field: #13243d;
+  --edge: #435978;
+  --shade: #020c1f99;
+  --shine: #799fd13d;
+  --icon: #a6bddd;
+  --focus: #71baff;
+}
+
+[data-soft-ui] .login-panel {
+  background: linear-gradient(140deg, var(--panel-top), var(--panel-bottom));
+  box-shadow:
+    inset 2px 2px 4px var(--shine),
+    inset -3px -3px 7px var(--shade),
+    0 22px 55px #02133355, 5px 8px 15px #02133326;
+}
+
+[data-soft-ui] .login-panel input {
+  background: var(--field);
+  border-color: var(--edge);
+  box-shadow: inset 4px 4px 8px var(--shade), inset -4px -4px 8px var(--shine),
+    0 1px 1px var(--shine);
+}
+
+[data-soft-ui="dark"] .login-panel input {
+  color: white;
+}
+
+[data-soft-ui] .login-panel input:focus {
+  border-color: var(--focus);
+  outline: 3px solid color-mix(in srgb, var(--focus) 22%, transparent);
+}
+
+[data-soft-ui] .login-panel .pointer-events-none,
+[data-soft-ui] .login-panel input + button:not(:hover) {
+  color: var(--icon);
+}
+
+[data-soft-ui] .login-panel form > button[type="submit"] {
+  background: linear-gradient(#297aff, #155dfc 45%, #0744c5);
+  box-shadow: inset 0 2px 3px #ffffff80, inset 0 -3px 5px #00257959,
+    0 5px 10px #064bc74d, -3px -3px 8px var(--shine);
+}
+
+[data-soft-ui] .login-panel form > button[type="submit"]:enabled:hover {
+  filter: brightness(1.06);
+}
+
+@media (width < 40rem) {
+  [data-soft-ui] header > div:has(> button) {
+    border-radius: 50%;
+  }
+}
+
+[data-soft-ui] header > button,
+[data-soft-ui] header > div:has(> button) {
+  box-shadow: inset 1px 1px 2px #ffffff42, inset -2px -2px 4px #03173b55,
+    2px 4px 8px #00143e47;
+}
+
+[data-soft-ui] .login-panel form > button[type="submit"]:enabled:active,
+[data-soft-ui] header > button:active,
+[data-soft-ui] header > div:has(> button:active) {
+  box-shadow: inset 2px 3px 6px #03173b73, inset -1px -1px 3px #ffffff50;
+}
+
+@media (width < 40rem) {
+  .login-page {
+    --hero-height: clamp(260px, 38svh, 335px);
+    --brand-height: 76px;
+    background: linear-gradient(#071d49 40%, #031332);
+  }
+
+  .login-page > header {
+    height: var(--brand-height);
+    padding-block: 0;
+  }
+
+  .login-page > main {
+    margin-block: 0 auto;
+    gap: 0;
+    padding-block: 0;
+  }
+
+  .login-backdrop {
+    position: absolute;
+    height: var(--hero-height);
+  }
+
+  .login-campus {
+    left: 20%;
+    top: 0;
+    width: 100%;
+    object-position: 55% top;
+    mask-image: linear-gradient(to right, transparent, black 40%);
+  }
+
+  .login-tint {
+    background:
+      linear-gradient(#061c46ed, #092c5844 38%, #071d49d9 80%, #071d49),
+      linear-gradient(90deg, #071d49 12%, #0a295689 48%, transparent 77%);
+  }
+
+  .login-intro {
+    min-height: calc(var(--hero-height) - var(--brand-height));
+    text-align: left;
+    padding: clamp(6px, 2svh, 22px) 4px 38px;
+  }
+
+  .login-intro > p:first-child {
+    font-size: clamp(38px, min(12vw, 6svh), 56px);
+    line-height: 1;
+  }
+
+  .login-intro > p:first-child span:first-child {
+    display: block;
+  }
+
+  .login-intro > p:nth-child(2) {
+    max-width: 56%;
+    margin: 10px 0 0;
+    font-size: clamp(12px, 3.35vw, 14px);
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  .login-panel {
+    padding: 24px clamp(18px, 6vw, 28px);
+  }
+
+  .login-panel h1 + p {
+    margin-block: 5px 20px;
+  }
+
+  @media (width < 23rem) {
+    .login-page > header { gap: 5px; }
+    .login-page > header img { width: 39px; height: 39px; }
+    .login-page > header p:first-child { font-size: 12px; }
+    .login-page > header p + p { font-size: 10px; }
+    .login-panel input::placeholder { font-size: 13px; }
+    .login-panel label, .login-panel label + button { font-size: 12px; }
+  }
+
+  .login-backdrop .wind-trail { stroke-width: 1.1; }
+  .wind-trail:nth-child(5) { animation-delay: -2s; }
+  .wind-trail:nth-child(9) { animation-delay: -4s; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .login-campus {
+      transform-origin: 55% 45%;
+      animation: campus-breeze 14s ease-in-out infinite alternate;
+    }
+
+    .login-backdrop .wind-trail { animation-duration: 5s; }
+  }
+}
+
+@keyframes campus-breeze {
+  to { transform: scale(1.095); }
+}

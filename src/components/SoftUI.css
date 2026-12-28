@@ -1,0 +1,156 @@
+/* Embedded BPH/member panels can use light mode inside the dark Super Admin. */
+:root, [data-ui-theme="light"], [data-soft-ui="light"] {
+  --ui-face: linear-gradient(140deg, #f7faff, #e8eff9);
+  --ui-muted: #465e7d;
+  --ui-text: #0f203e;
+  --ui-field: #edf3fa;
+  --ui-edge: #c5d4e8;
+  --ui-focus: #155dfc;
+  --ui-light: #ffffffeb;
+  --ui-shade: #92a6c659;
+  --ui-primary: linear-gradient(#297aff, #155dfc 45%, #0744c5);
+}
+
+[data-ui-theme="dark"], [data-soft-ui="dark"] {
+  --ui-face: linear-gradient(140deg, #1c304e, #101d34);
+  --ui-muted: #b8cbe7;
+  --ui-text: #f3f7ff;
+  --ui-field: #11233e;
+  --ui-edge: #3c5476;
+  --ui-focus: #75caff;
+  --ui-light: #759ed632;
+  --ui-shade: #020b2080;
+}
+
+/* Resolve shadows within the nearest themed surface. */
+:root, [data-ui-theme], [data-soft-ui] {
+  --ui-raised: inset 1px 1px 2px var(--ui-light), 4px 6px 14px var(--ui-shade), -2px -2px 6px var(--ui-light);
+  --ui-inset: inset 3px 3px 7px var(--ui-shade), inset -3px -3px 7px var(--ui-light);
+}
+
+@media screen {
+  .soft-dialog {
+    outline: none;
+    background-color: #04152cc2;
+    overscroll-behavior: contain;
+    overflow-y: auto;
+  }
+  .soft-dialog:not(.soft-print) > div {
+    background: var(--ui-face);
+    color: var(--ui-text);
+    border-color: var(--ui-edge);
+    border-radius: 24px;
+    box-shadow: inset 1px 1px 3px var(--ui-light), 0 22px 64px #020c25a6;
+    max-height: 91dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-block: auto;
+  }
+  .soft-dialog [data-dismiss]:has(svg:only-child) {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .soft-dialog:not(.soft-print) button[data-dismiss]:has(svg.lucide-x) {
+    display: grid;
+    place-items: center;
+    color: var(--ui-muted);
+    background: var(--ui-face);
+    box-shadow: var(--ui-raised);
+  }
+  .soft-dialog:not(.soft-print) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),textarea,select),
+  [data-dashboard] main :is(input[type=search],input[type=text],select,textarea) {
+    border: 1px solid var(--ui-edge);
+    color: var(--ui-text);
+    background-color: var(--ui-field);
+    box-shadow: var(--ui-inset);
+    border-radius: 12px;
+    min-height: 40px;
+  }
+  .soft-dialog :is(input,textarea)::placeholder { color: var(--ui-muted); }
+  :is(.soft-dialog,[data-dashboard]) :is(input,select,textarea):focus,
+  :is(.soft-dialog,[data-dashboard]) :is(button,a):focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+  }
+  .soft-dialog :is(button[type=submit]:not([class*="rose-"],[class*="red-"],[class*="emerald-"]),button.bg-blue-600),
+  [data-dashboard] main button.from-blue-600 {
+    background: var(--ui-primary);
+    color: white;
+    box-shadow: inset 0 2px 3px #ffffff66, 0 4px 9px #064bc73d;
+  }
+  .soft-dialog button:enabled:active { box-shadow: var(--ui-inset); }
+  .soft-dialog button:disabled { cursor: not-allowed; }
+  .soft-print > div { color: #0f172a; background: white; }
+  .soft-print .print\:hidden button { border-radius: 12px; min-height: 36px; }
+  [data-dashboard] .pagination-controls { background: var(--ui-face); box-shadow: var(--ui-raised); }
+  [data-dashboard] .pagination-controls button:enabled {
+    background: var(--ui-face);
+    color: var(--ui-text);
+    box-shadow: var(--ui-raised);
+  }
+  [data-dashboard] .pagination-controls > span { color: var(--ui-muted); text-align: center; }
+  [data-dashboard] .pagination-controls button { min-height: 36px; }
+}
+
+@media (width < 40rem) {
+  .soft-dialog:not(.soft-print) { padding: 12px; }
+  .soft-dialog:not(.soft-print) > div { padding: 18px; }
+  .soft-dialog:not(.soft-print) h3 { padding-right: 36px; overflow-wrap: anywhere; }
+  .soft-dialog :is(input, select, textarea) { font-size: 16px; }
+  .pagination-controls { gap: 4px; padding: 6px; }
+  .pagination-controls button { padding-inline: 6px; }
+}
+
+@media screen {
+  /* Scope neutral colors to interactive surfaces. Print, identity and QR stay unchanged. */
+  @scope ([data-ui-theme="dark"], [data-soft-ui="dark"]) to ([data-ui-theme="light"]) {
+  @scope (main, .soft-dialog)
+    to ([data-id-card], .soft-print, .dashboard-banner, .dashboard-header, [data-ui-theme="light"], .soft-print > div, .from-amber-50, .from-amber-500, .from-amber-400, [data-qr]) {
+    :is(.bg-white,.bg-white\/95,.bg-white\/90,.bg-white\/80,.bg-white\/70,.bg-slate-50,.bg-slate-100,.bg-slate-50\/90,.bg-slate-50\/80,.bg-slate-50\/50) {
+      background-color: #172b47;
+    }
+    :is(.border-white,.border-slate-100,.border-slate-200,.border-slate-200\/80,.border-slate-200\/90,.divide-slate-100 > *) {
+      border-color: var(--ui-edge);
+    }
+    :is(.text-slate-900,.text-slate-800,.text-slate-700) { color: var(--ui-text); }
+    :is(.text-slate-600,.text-slate-500,.text-slate-400) { color: var(--ui-muted); }
+    .text-blue-600, .text-blue-700 { color: #84bdff; }
+    .text-emerald-600, .text-emerald-700 { color: #57e2b6; }
+    .text-indigo-600, .text-indigo-700, .text-indigo-900 { color: #b8bdff; }
+    .text-amber-600, .text-amber-800 { color: #ffd17e; }
+    :is(.bg-blue-50,.bg-blue-100,.bg-blue-50\/80,.bg-blue-50\/60,.bg-blue-50\/70,.bg-blue-50\/90) { background-color: #153862; color: #b4daff; }
+    :is(.bg-amber-50,.bg-amber-100,.bg-amber-50\/70,.bg-amber-50\/80) { background-color: #493420; color: #ffe3ab; }
+    :is(.from-amber-50\/80,.from-amber-50\/70) { background: linear-gradient(155deg, #433524, #172b47 55%); }
+    :is(.from-slate-50,.from-blue-50\/70) { background: var(--ui-face); }
+    :is(.bg-slate-200,.from-slate-200) { color: #172b47; }
+    .from-amber-200 { color: #642d09; }
+    :is(.bg-amber-50\/40,.bg-orange-50\/20) { background-color: #392e24; }
+    :is(.bg-emerald-50,.bg-emerald-100,.bg-emerald-50\/70) { background-color: #103e3c; color: #94f1d0; }
+    :is(.bg-rose-50,.bg-rose-100,.bg-rose-50\/70) { background-color: #492638; color: #ffbdce; }
+    :is(.bg-indigo-50,.bg-indigo-100,.bg-purple-50,.bg-purple-100) { background-color: #2c325b; color: #cdd1ff; }
+    :is(.text-rose-900,.text-rose-700,.text-rose-600) { color: #ffb0c1; }
+    :is(.text-emerald-900,.text-emerald-800) { color: #a2eed0; }
+    :is(.text-blue-900,.text-blue-800) { color: #b4daff; }
+    :is(.text-amber-900,.text-amber-700) { color: #ffe3ab; }
+    tr:hover, button.bg-slate-100:hover { background-color: #213d60; }
+
+  }
+  footer { background: #11223e; color: #d2def4; border-color: #344e75; }
+  [data-ui-theme=dark] .pagination-controls button:disabled { color: #b7c4da; background: #142238; }
+  [data-ui-theme=dark] .member-agenda > div:last-child { border-color: #365074; }
+  [data-ui-theme=dark] .member-actions > button > div:first-child,
+  [data-ui-theme=dark] .member-agenda button,
+  [data-ui-theme=dark] .member-evaluation > div:first-child .rounded-2xl { box-shadow: var(--ui-raised); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .soft-dialog:not(.soft-print) > div, .soft-toast { animation: soft-enter 180ms ease-out; }
+}
+@keyframes soft-enter {
+  from { opacity: 0; translate: 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-dashboard],[data-soft-ui]) :is(.animate-pulse,.animate-ping,.animate-bounce,.animate-in) { animation: none; }
+  :is([data-dashboard],[data-soft-ui]) :is(button,a) { transition: none; }
+}

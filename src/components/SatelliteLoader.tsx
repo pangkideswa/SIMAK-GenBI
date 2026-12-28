@@ -12,7 +12,7 @@ export const SatelliteLoader: React.FC<SatelliteLoaderProps> = ({
   fullScreen = false,
 }) => {
   const content = (
-    <div className="flex flex-col items-center justify-center text-center p-4 select-none">
+    <div role="status" className="flex flex-col items-center justify-center text-center p-4 select-none">
       {/* Satellite Orbital System (Clean SIAPOS Style) */}
       <div className="relative w-28 h-28 flex items-center justify-center">
         {/* Orbit Ring */}
@@ -21,8 +21,7 @@ export const SatelliteLoader: React.FC<SatelliteLoaderProps> = ({
 
         {/* Single Orbiting Satellite Dot */}
         <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ animation: 'siapos-spin 2.5s linear infinite' }}
+          className="absolute inset-0 pointer-events-none motion-safe:animate-[simak-orbit_2.5s_linear_infinite]"
         >
           <div className="w-3 h-3 rounded-full bg-blue-600 shadow-md shadow-blue-500/50 absolute -top-1.5 left-1/2 -translate-x-1/2 ring-2 ring-white" />
         </div>
@@ -44,7 +43,7 @@ export const SatelliteLoader: React.FC<SatelliteLoaderProps> = ({
             {message}
           </h4>
           {subMessage && (
-            <p className="text-[11px] text-slate-400 font-medium">
+            <p className="text-[11px] text-slate-600 font-medium">
               {subMessage}
             </p>
           )}
@@ -52,7 +51,7 @@ export const SatelliteLoader: React.FC<SatelliteLoaderProps> = ({
       )}
 
       <style>{`
-        @keyframes siapos-spin {
+        @keyframes simak-orbit {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
@@ -62,8 +61,8 @@ export const SatelliteLoader: React.FC<SatelliteLoaderProps> = ({
 
   if (fullScreen) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/95 backdrop-blur-md">
-        {content}
+      <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#071d49]/85 backdrop-blur-md">
+        <div className="mx-5 rounded-[28px] border border-white/80 bg-gradient-to-br from-white to-blue-50 px-5 py-4 shadow-2xl">{content}</div>
       </div>
     );
   }

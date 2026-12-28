@@ -1,0 +1,516 @@
+[data-dashboard] {
+  --surface: linear-gradient(145deg, #fcfdff, #edf3fb);
+  --shade: #91a6c344;
+  --light: #ffffffed;
+  background: linear-gradient(170deg, #dae7f9, #edf3fb 480px, #e5eef9);
+}
+
+[data-dashboard="super"] {
+  --surface: linear-gradient(145deg, #192e4b, #101e35);
+  --shade: #020b2099;
+  --light: #739ad72b;
+  background: linear-gradient(#071d49, #071427 620px);
+}
+
+.dashboard-header {
+  background: linear-gradient(115deg, #071d49, #10366d 65%, #0a2853);
+  border-color: #75daff40;
+  box-shadow: 0 4px 16px #041a3c33;
+}
+
+.dashboard-header :is(.text-slate-900, .text-slate-800) { color: white; }
+.dashboard-header :is(.text-blue-600, .text-blue-400) { color: #67e8f9; }
+.dashboard-header .text-slate-400 { color: #c7ddfa; }
+.dashboard-header button {
+  box-shadow: inset 1px 1px 2px #ffffff55, inset -1px -2px 3px #0c245626, 0 3px 8px #00132d55;
+}
+
+.dashboard-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 26px 30px 62px;
+  color: white;
+  background:
+    linear-gradient(90deg, #071d49 5%, #103777 48%, #103777de 57%, #10377712 74%, #10377744),
+    url('/rektorat-unma.jpg') right 24% / 54% auto no-repeat #071d49;
+  box-shadow: inset 0 1px 2px #ffffff40, 0 8px 18px #061b4730;
+}
+
+.dashboard-banner > div { max-width: 59%; }
+.dashboard-banner h2 {
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+  line-height: 1.24;
+  font-weight: 800;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.dashboard-banner > svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 65px;
+  pointer-events: none;
+}
+
+.banner-wind { opacity: .35; }
+@media (prefers-reduced-motion: no-preference) {
+  .banner-wind { opacity: 1; }
+  .banner-wind path {
+    stroke-width: 2;
+    stroke-dasharray: 130 370;
+    animation: dashboard-wind 3.6s linear infinite;
+  }
+  .banner-wind path:nth-child(2) {
+    stroke: white;
+    stroke-width: 1.4;
+    stroke-dasharray: 65 435;
+    animation-delay: -.65s;
+  }
+  .banner-wind path:last-child {
+    stroke-width: 1.6;
+    stroke-dasharray: 95 405;
+    animation: dashboard-wind 4.8s linear -2s infinite;
+  }
+}
+
+@keyframes dashboard-wind {
+  to { stroke-dashoffset: -500; }
+}
+
+.dashboard-surface,
+.dashboard-stats > div,
+[data-dashboard="super"] main :is(.rounded-3xl, .rounded-2xl).border-slate-800 {
+  background: var(--surface);
+  box-shadow: inset 1px 1px 2px var(--light), 5px 7px 16px var(--shade), -3px -3px 9px var(--light);
+}
+
+.dashboard-stats > div > div:first-child {
+  box-shadow: inset 2px 3px 5px var(--shade), inset -2px -2px 4px var(--light);
+}
+
+.dashboard-stats .text-slate-400 { color: var(--ui-muted); }
+.dashboard-tabs {
+  overflow-x: auto;
+  background: #e0e9f5;
+  box-shadow: inset 2px 3px 6px var(--shade), 0 1px 2px var(--light);
+}
+
+[data-dashboard] main button.bg-blue-600,
+[data-dashboard] nav button[aria-current="page"] {
+  color: #fff;
+  background: linear-gradient(#2875fa, #155dfc 45%, #0744c5);
+  box-shadow: inset 0 2px 3px #ffffff66, inset 0 -2px 4px #00257959, 0 3px 7px #064bc73d;
+}
+
+[data-dashboard] main button.bg-blue-600:enabled:hover { filter: brightness(1.08); }
+[data-dashboard] main button.bg-blue-600:enabled:active {
+  box-shadow: inset 1px 3px 6px #03215ca6;
+}
+
+[data-dashboard] main :is(input[type="search"], input[type="text"], select):not(:focus) {
+  box-shadow: inset 2px 3px 5px var(--shade), inset -2px -2px 3px var(--light);
+}
+
+[data-dashboard] nav {
+  background: var(--surface);
+  box-shadow: 0 -4px 18px var(--shade), inset 0 1px 1px var(--light);
+}
+
+[data-dashboard="super"] nav { border-color: #344e75; }
+
+
+@media (width < 48rem) {
+  .dashboard-banner {
+    padding: 18px 16px 52px;
+    border-radius: 20px;
+    background-image:
+      linear-gradient(90deg, #071d49, #103777f5 46%, #103777dc 57%, #10377708 74%),
+      url('/rektorat-unma.jpg');
+    background-size: cover, auto clamp(205px, 51vw, 390px);
+    background-position: center, calc(77% + clamp(66px, 16.45vw, 126px)) 22%;
+  }
+
+  /* Keep the emblem beside the heading even with long Super Admin copy. */
+  [data-dashboard="super"] > main > div > .dashboard-banner {
+    background-image:
+      linear-gradient(180deg, transparent 68px, #071d49 155px),
+      linear-gradient(90deg, #071d49, #103777ea 54%, #10377712 74%),
+      url('/rektorat-unma.jpg');
+    background-size: cover, cover, auto clamp(205px, 51vw, 390px);
+    background-position: center, center, calc(77% + clamp(66px, 16.45vw, 126px)) top;
+  }
+  [data-dashboard="super"] > main > div > .dashboard-banner > div { max-width: 100%; }
+  [data-dashboard="super"] > main > div > .dashboard-banner h2 { max-width: 58%; min-height: 126px; }
+  .dashboard-banner > svg { height: 54px; }
+  .dashboard-banner h2 { font-size: clamp(1.05rem, 4.6vw, 1.25rem); }
+  .dashboard-stats > div { padding: 12px; gap: 10px; }
+  .dashboard-stats > div > div:first-child { width: 36px; height: 36px; border-radius: 12px; }
+  .dashboard-stats svg { width: 19px; }
+}
+
+@media (48rem <= width < 64rem) {
+  .dashboard-tabs > button { min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+  [data-dashboard="member"] .dashboard-tabs:not(.shrink-0) { flex-wrap: wrap; }
+  [data-dashboard="member"] .dashboard-tabs:not(.shrink-0) > button { flex-basis: 28%; }
+}
+
+@media (width < 25rem) {
+  .dashboard-header { padding-inline: 10px; }
+  .dashboard-header button { padding-inline: 8px; }
+  .dashboard-stats > div { align-items: start; flex-direction: column; }
+}
+
+[data-dashboard="member"] {
+  --surface: linear-gradient(140deg, #f7faff, #e8eff9);
+  --raised: inset 1px 1px 2px white, inset -2px -2px 4px #a6bad339,
+    4px 6px 12px #7d94b447, -3px -3px 8px #ffffffde;
+  --recessed: inset 3px 3px 7px #9eaec65e, inset -3px -3px 7px #fff, 0 1px 1px white;
+  background: radial-gradient(ellipse at 85% 0%, #f9fbff, transparent 52%),
+    linear-gradient(155deg, #d6e4f8, #edf3fb 40%, #dce8f8);
+}
+
+[data-dashboard="member"] .dashboard-surface,
+.member-actions > button,
+[data-dashboard="member"] .pagination-controls {
+  background: var(--surface);
+  box-shadow: var(--raised);
+}
+
+.member-evaluation,
+[data-dashboard="member"] .pagination-controls {
+  border-color: #ffffffc9;
+}
+
+.member-status,
+.member-metrics > div {
+  background: var(--ui-field);
+  box-shadow: var(--recessed);
+}
+
+.member-metrics > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.member-metrics > div > span:first-child {
+  color: var(--ui-muted);
+  text-wrap: balance;
+}
+
+.member-metrics > div > span:last-child { font-size: 1.35rem; }
+.member-metrics .text-slate-400,
+.member-agenda .text-slate-500 { color: var(--ui-muted); }
+.member-agenda h4 { font-weight: 750; }
+.member-agenda > div:last-child { border-color: #c8d7eb; }
+.member-agenda > div:last-child button { gap: 6px; }
+.member-agenda button,
+.member-actions > button > div:first-child,
+.member-evaluation > div:first-child .rounded-2xl,
+[data-dashboard="member"] .pagination-controls button:enabled {
+  box-shadow: inset 1px 1px 2px var(--ui-light), 2px 3px 6px var(--ui-shade), -2px -2px 4px var(--ui-light);
+}
+
+.member-actions > button,
+.member-agenda button,
+[data-dashboard="member"] .pagination-controls button {
+  cursor: pointer;
+  transition: box-shadow .18s, background-color .18s;
+}
+
+.member-actions > button:active,
+.member-agenda button:active,
+[data-dashboard="member"] .pagination-controls button:enabled:active {
+  box-shadow: var(--recessed);
+}
+
+[data-dashboard="member"] .pagination-controls button:disabled { cursor: not-allowed; }
+[data-dashboard="member"] .pagination-controls > span {
+  text-align: center;
+  color: var(--ui-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .member-evaluation {
+    transform: perspective(1250px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: transform .24s ease-out;
+  }
+
+  @media (hover: hover) {
+    .member-agenda { transition: translate .2s ease-out, box-shadow .2s; }
+    [data-dashboard="member"] .member-agenda:hover {
+      translate: 0 -2px;
+      box-shadow: inset 1px 1px 2px white, 4px 9px 18px #5878a54d, -3px -3px 8px white;
+    }
+  }
+}
+
+@media (width < 75rem) {
+  .member-actions > button {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px;
+    gap: 8px;
+  }
+}
+
+@media (width < 25rem) {
+  [data-dashboard="member"] .pagination-controls { gap: 4px; padding: 6px; }
+  [data-dashboard="member"] .pagination-controls button { padding: 9px 6px; }
+  .member-metrics { gap: 6px; }
+  .member-metrics > div > span:first-child { font-size: 9px; letter-spacing: 0; }
+}
+
+.rekap-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.rekap-actions button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  border: 1px solid #ffffffcc;
+  background: linear-gradient(145deg, #f9fbff, #e8eff9);
+  box-shadow: 3px 4px 7px #8095b64d, -2px -2px 5px white, inset 1px 1px 1px white;
+  cursor: pointer;
+  transition: box-shadow .16s, background-color .16s;
+}
+
+.rekap-actions button:hover {
+  background: color-mix(in srgb, currentColor 9%, white);
+}
+
+.rekap-actions button:focus-visible {
+  outline: 2px solid #155dfc;
+  outline-offset: 2px;
+}
+
+.rekap-actions button:active,
+.rekap-actions button.text-slate-400 {
+  border-color: #e1e8f2;
+  background: #edf2f9;
+  box-shadow: inset 2px 2px 5px #93a7c445, inset -2px -2px 5px white;
+}
+
+@media (pointer: coarse) {
+  .rekap-actions button { width: 44px; height: 44px; }
+}
+
+/* Navigasi mengikuti dashboard terdekat, termasuk panel BPH di Super Admin. */
+[data-ui-theme="light"] .simak-nav {
+  --nav-ink: #405779;
+  --nav-face: linear-gradient(#fbfdff, #e9f1fb);
+}
+[data-dashboard] nav.simak-nav {
+  background: var(--nav-face);
+}
+[data-dashboard] nav.simak-nav button:not([aria-current]) {
+  color: var(--nav-ink);
+}
+[data-dashboard] .simak-nav button {
+  min-height: 50px;
+  padding-inline: 1px;
+  font-size: clamp(9px, 2.7vw, 11px);
+}
+.simak-nav button:focus-visible { outline: 2px solid #438bfa; }
+
+@media screen and (width < 64rem) {
+  [data-dashboard] :is(div:has(> table[data-cards]), div:has(> div > table[data-cards])) {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+  table[data-cards] { display: block; }
+  table[data-cards] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table[data-cards] tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+    gap: 16px;
+  }
+  table[data-cards] tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px 6px;
+    align-items: center;
+    padding: 16px;
+    border-radius: 20px;
+    border: 1px solid var(--light);
+    background: var(--surface);
+    box-shadow: var(--ui-raised);
+  }
+  table[data-cards] td {
+    grid-column: span 6;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  table[data-cards] td .truncate { white-space: normal; }
+  table[data-cards] td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font: 600 11px/1.3 'Plus Jakarta Sans', sans-serif;
+    color: var(--ui-muted);
+  }
+  table[data-cards] td:is([data-label="Rank"], [data-label="Anggota"], [data-label="Aksi"], [data-label="Rapor PDF"])::before {
+    display: none;
+  }
+  table[data-cards] td[data-label="Rank"] {
+    grid-column: 6;
+    grid-row: 1;
+    text-align: right;
+  }
+  table[data-cards] td[data-label="Anggota"] {
+    grid-row: 1;
+    grid-column: span 5;
+  }
+  table[data-cards="rekap"] td:nth-child(n+4):nth-child(-n+9),
+  table[data-cards="ranking"] td:nth-child(n+4):nth-child(-n+5) {
+    grid-column: span 2;
+    text-align: center;
+    padding: 9px 0;
+    font-size: 15px;
+    border-radius: 12px;
+    box-shadow: var(--ui-inset);
+  }
+  table[data-cards="ranking"] td:nth-child(n+4):nth-child(-n+7),
+  table[data-cards="roster"] td:nth-child(3),
+  table[data-cards="roster"] td[data-label="Jabatan"],
+  table[data-cards="period"] td:is(:nth-child(2), :nth-child(3)),
+  table[data-cards="audit"] td:nth-child(-n+2) { grid-column: span 3; }
+  table[data-cards="rekap"] td[data-label="Predikat"] {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  table[data-cards="rekap"] td[data-label="Predikat"]::before { display: none; }
+  table[data-cards="rekap"] td[data-label="Predikat"] span { margin: 0; }
+  table[data-cards] .rekap-actions {
+    padding-right: 32px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  table[data-cards] .rekap-actions button {
+    width: 100%;
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+    font-weight: 700;
+    height: 44px;
+  }
+  table[data-cards] td[data-label="Aksi"] > div { flex-wrap: wrap; }
+  table[data-cards] td[data-label="Aksi"] button { min-height: 42px; }
+}
+
+/* Shell and controls shared by the member and management views. */
+[data-dashboard] .dashboard-header > div > div:last-child > button {
+  min-height: 36px;
+  justify-content: center;
+}
+[data-dashboard] .dashboard-header > div > div:last-child > button > svg {
+  flex-shrink: 0;
+}
+@media (width < 48rem) {
+  [data-dashboard] .dashboard-header > div > div:last-child { gap: 4px; }
+  [data-dashboard] .dashboard-header button > span { display: none; }
+  [data-dashboard] .dashboard-header button { min-height: 36px; }
+  [data-dashboard] .dashboard-header > div > div:last-child > button {
+    width: 36px;
+    padding: 0;
+  }
+  [data-dashboard="super"] .dashboard-header > div > div:last-child > button { width: auto; padding: 6px 9px; }
+  [data-dashboard="super"] .dashboard-header button > span { display: inline; }
+}
+@media (width < 23rem) {
+  [data-dashboard]:not([data-dashboard="super"]) .dashboard-header > div > div:first-child > div:first-child {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+  }
+  [data-dashboard] .dashboard-header > div > div:first-child .font-extrabold { font-size: 12px; }
+  [data-dashboard] .dashboard-header > div > div:first-child > div:last-child > div { flex-wrap: wrap; gap: 2px 4px; }
+  [data-dashboard] .dashboard-header > div > div:first-child { min-width: 0; flex-shrink: 1; }
+  [data-dashboard] .dashboard-header > div > div:last-child { flex-shrink: 0; }
+}
+@media (width < 48rem) {
+  [data-dashboard] { padding-bottom: calc(5rem + env(safe-area-inset-bottom,0px)); }
+  [data-dashboard] .simak-nav { padding-inline: 4px; }
+}
+
+[data-dashboard] .rekap-actions button,
+[data-dashboard] table[data-cards="roster"] td[data-label="Aksi"] button {
+  background: var(--ui-face);
+  box-shadow: var(--ui-raised);
+  border: 1px solid var(--ui-light);
+}
+[data-dashboard] .rekap-actions button:is(:active,.text-slate-400),
+[data-dashboard] table[data-cards="roster"] td[data-label="Aksi"] button:active {
+  box-shadow: var(--ui-inset);
+  background: var(--ui-field);
+}
+
+[data-dashboard] main .border-dashed.text-center,
+[data-dashboard] main .mubes-panel {
+  background: var(--ui-face);
+  box-shadow: var(--ui-raised);
+  border-color: var(--ui-edge);
+}
+
+[data-ui-theme="dark"] {
+  --surface: var(--ui-face);
+  --shade: var(--ui-shade);
+  --light: var(--ui-light);
+  --raised: var(--ui-raised);
+  --recessed: var(--ui-inset);
+}
+[data-dashboard][data-ui-theme="dark"] {
+  color: var(--ui-text);
+  background: linear-gradient(150deg, #0c2854, #071427 650px);
+}
+[data-ui-theme="dark"] > .simak-nav {
+  --nav-ink: #deebff;
+  --nav-face: #102340;
+  border-color: #344e75;
+}
+[data-ui-theme="dark"] > .simak-nav button:not([aria-current]):active { background: #234470; }
+[data-dashboard="admin"] table[data-cards] :is(span,td,tr,p).text-slate-400,
+[data-dashboard="admin"] table[data-cards] .text-slate-500 {
+  color: var(--ui-muted);
+}
+[data-dashboard="admin"] table[data-cards] span.text-\[10px\] {
+  font-size: 12px;
+  line-height: 1.5;
+}
+[data-dashboard]:is([data-dashboard="member"],[data-dashboard="admin"])[data-ui-theme="dark"] .dashboard-tabs {
+  background: var(--ui-field);
+  border-color: var(--ui-edge);
+}
+[data-dashboard="member"][data-ui-theme="dark"] .member-actions .from-amber-100 {
+  background: #493420;
+}
+[data-dashboard="member"][data-ui-theme="dark"] :is(.dashboard-surface, .member-actions > button, .pagination-controls),
+[data-dashboard="admin"][data-ui-theme="dark"] :is(.dashboard-surface, .dashboard-stats > div, .pagination-controls) {
+  background: var(--ui-face);
+  border-color: var(--ui-edge);
+  box-shadow: var(--ui-raised);
+}
+

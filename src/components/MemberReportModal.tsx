@@ -1,3 +1,4 @@
+import { SoftDialog } from './SoftDialog';
 import React, { useRef } from 'react';
 import { X, Printer, ShieldCheck, Award, CheckCircle2 } from 'lucide-react';
 import { formatDateLongIndo } from '../lib/dateUtils';
@@ -56,7 +57,7 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
       : 'PERLU PEMBINAAN & EVALUASI KHUSUS DARI PENGURUS BPH & PEMBINA';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white">
+    <SoftDialog label="Rapor anggota" printable className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white">
       {/* Printable Area Wrapper */}
       <div className="w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden my-auto border border-slate-200 print:shadow-none print:border-none print:m-0 print:w-full print:rounded-none">
         {/* Header Action Bar (Hidden on Print) */}
@@ -77,7 +78,7 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
               <span className="hidden sm:inline">Cetak / Simpan PDF</span>
               <span className="sm:hidden">PDF</span>
             </button>
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
             >
@@ -295,6 +296,6 @@ export const MemberReportModal: React.FC<MemberReportModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </SoftDialog>
   );
 };

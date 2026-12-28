@@ -76,28 +76,28 @@ function buildResetEmail(actionLink) {
   const safeLink = escapeHtml(actionLink);
   const html = `
     <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:28px;color:#0f172a;line-height:1.6">
-      <h2 style="margin:0 0 16px;font-size:20px;color:#1d4ed8">Atur Ulang PIN / Password SIMAK GENBI</h2>
+      <h2 style="margin:0 0 16px;font-size:20px;color:#1d4ed8">Atur Ulang Kata Sandi SIMAK GENBI</h2>
       <p style="margin:0 0 12px">Halo,</p>
-      <p style="margin:0 0 20px">Kami menerima permintaan untuk mengatur ulang PIN atau password akun SIMAK GENBI Anda. Klik tombol di bawah ini untuk membuat PIN/password baru:</p>
+      <p style="margin:0 0 20px">Kami menerima permintaan untuk mengatur ulang kata sandi akun SIMAK GENBI Anda. Klik tombol di bawah ini untuk membuat kata sandi baru:</p>
       <p style="margin:0 0 22px">
-        <a href="${safeLink}" style="display:inline-block;padding:12px 22px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:bold">Buat PIN / Password Baru</a>
+        <a href="${safeLink}" style="display:inline-block;padding:12px 22px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:bold">Buat Kata Sandi Baru</a>
       </p>
       <p style="margin:0 0 8px;font-size:13px;color:#475569">Jika tombol tidak berfungsi, salin tautan berikut ke browser Anda:</p>
       <p style="margin:0 0 22px;font-size:12px;word-break:break-all;color:#2563eb">${safeLink}</p>
-      <p style="margin:0 0 12px;font-size:13px;color:#475569">Abaikan email ini jika Anda tidak merasa meminta pengaturan ulang PIN/password.</p>
+      <p style="margin:0 0 12px;font-size:13px;color:#475569">Abaikan email ini jika Anda tidak merasa meminta pengaturan ulang kata sandi.</p>
       <p style="margin:20px 0 0;font-size:13px;font-weight:bold;color:#0f172a">SIMAK GENBI<br />Komisariat Universitas Majalengka</p>
     </div>
   `;
   const text = [
-    'Atur Ulang PIN / Password SIMAK GENBI',
+    'Atur Ulang Kata Sandi SIMAK GENBI',
     '',
     'Halo,',
     '',
-    'Kami menerima permintaan untuk mengatur ulang PIN atau password akun SIMAK GENBI Anda.',
-    'Buka tautan berikut untuk membuat PIN/password baru:',
+    'Kami menerima permintaan untuk mengatur ulang kata sandi akun SIMAK GENBI Anda.',
+    'Buka tautan berikut untuk membuat kata sandi baru:',
     actionLink,
     '',
-    'Abaikan email ini jika Anda tidak merasa meminta pengaturan ulang PIN/password.',
+    'Abaikan email ini jika Anda tidak merasa meminta pengaturan ulang kata sandi.',
     '',
     'SIMAK GENBI - Komisariat Universitas Majalengka',
   ].join('\n');
@@ -245,7 +245,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         from: resendFrom,
         to: [email],
-        subject: 'Atur Ulang PIN / Password SIMAK GENBI',
+        subject: 'Atur Ulang Kata Sandi SIMAK GENBI',
         html,
         text,
       }),

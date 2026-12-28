@@ -1,3 +1,6 @@
+import { SoftToast } from '../components/SoftToast';
+import { SoftDialog } from '../components/SoftDialog';
+import { DashboardBanner } from '../components/DashboardBanner';
 import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect } from 'react';
 import {
@@ -21,8 +24,6 @@ import {
   Plus,
   Trash2,
   CheckCircle2,
-  AlertCircle,
-  Info,
   Briefcase,
   Settings,
   X,
@@ -1056,30 +1057,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     panelRole === 'bph' ? superAdminBphUser : buildSimulatedUser(panelRole);
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-950 pb-20 text-slate-100 flex flex-col antialiased selection:bg-blue-600 selection:text-white relative md:pb-0">
-      {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
-      {toast && (
-        <div
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center gap-2.5 text-xs font-bold animate-in slide-in-from-top-4 duration-300 ${
-            toast.type === 'error'
-              ? 'bg-rose-600/95 text-white border-rose-400/50 shadow-rose-950/40'
-              : toast.type === 'info' || toast.type === 'warning'
-              ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-amber-950/30 font-extrabold'
-              : 'bg-emerald-600/95 text-white border-emerald-400/50 shadow-emerald-950/40'
-          }`}
-        >
-          {toast.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
-          ) : toast.type === 'info' || toast.type === 'warning' ? (
-            <Info className="w-4 h-4 text-slate-950 shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-100 shrink-0" />
-          )}
-          <span>{toast.message}</span>
-        </div>
-      )}
+    <div data-dashboard="super" data-ui-theme="dark" className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-950 pb-20 text-slate-100 flex flex-col antialiased selection:bg-blue-600 selection:text-white relative md:pb-0">
+      {toast && <SoftToast {...toast} />}
       {/* HEADER UTAMA SUPER ADMIN */}
-      <header className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-blue-900/40 px-3 sm:px-6 lg:px-8 py-3 shadow-xl shadow-blue-950/30 w-full max-w-full">
+      <header className="dashboard-header sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-blue-900/40 px-3 sm:px-6 lg:px-8 py-3 shadow-xl shadow-blue-950/30 w-full max-w-full">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 w-full min-w-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-white p-1 shadow-md border border-blue-500/30 flex items-center justify-center shrink-0">
@@ -1237,57 +1218,52 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
         {activeTab === 'users' && (
           <div className="space-y-6 animate-in fade-in duration-200">
             {/* Header Card & Penjelasan */}
-            <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-r from-blue-950/70 via-slate-900 to-slate-900 border border-blue-500/30 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base sm:text-xl font-black text-white">
-                  Kontrol Hak Akses Seluruh Anggota & Pengurus
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
-                  Pusat wewenang SUPERADMIN: Atur struktur jabatan BPH (Ketua, Wakil, Sekretaris, Bendahara), kelola divisi, dan daftarkan penerima beasiswa baru secara instan dan tersinkronisasi.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setShowAddMemberModal(true)}
-                  className="px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-950/40 active:scale-95"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>+ Tambah Anggota / Penerima Baru</span>
-                </button>
-                <button
-                  onClick={() => setShowMasterModal(true)}
-                  className="px-3 py-2 bg-indigo-950 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-                  title="Kelola nama-nama jabatan dan divisi organisasi"
-                >
-                  <Settings className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Master Jabatan & Divisi</span>
-                </button>
-                <button
-                  onClick={loadAllUsers}
-                  disabled={isLoading}
-                  className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-blue-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-700 cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                  <span>Muat Ulang</span>
-                </button>
-                <button
-                  onClick={handleExportUsersExcel}
-                  disabled={filteredMembers.length === 0}
-                  className="px-3 py-2 bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-700/60 text-emerald-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
-                  title="Ekspor daftar pengguna (sesuai filter) ke file Excel (.xlsx)"
-                >
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Ekspor Excel</span>
-                </button>
-                <button
-                  onClick={handleClearAndResync}
-                  className="px-3 py-2 bg-blue-950/60 hover:bg-blue-900 border border-blue-700/50 text-blue-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Sinkronkan Ulang</span>
-                </button>
-              </div>
+            <DashboardBanner>
+              <h2>Kontrol Hak Akses Seluruh Anggota & Pengurus</h2>
+              <p className="mt-2 max-w-2xl text-xs text-blue-100 sm:text-sm">
+                Pusat wewenang SUPERADMIN: Atur struktur jabatan BPH (Ketua, Wakil, Sekretaris, Bendahara), kelola divisi, dan daftarkan penerima beasiswa baru secara instan dan tersinkronisasi.
+              </p>
+            </DashboardBanner>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                onClick={() => setShowAddMemberModal(true)}
+                className="px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-950/40 active:scale-95"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>+ Tambah Anggota / Penerima Baru</span>
+              </button>
+              <button
+                onClick={() => setShowMasterModal(true)}
+                className="px-3 py-2 bg-indigo-950 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                title="Kelola nama-nama jabatan dan divisi organisasi"
+              >
+                <Settings className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Master Jabatan & Divisi</span>
+              </button>
+              <button
+                onClick={loadAllUsers}
+                disabled={isLoading}
+                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-blue-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-700 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                <span>Muat Ulang</span>
+              </button>
+              <button
+                onClick={handleExportUsersExcel}
+                disabled={filteredMembers.length === 0}
+                className="px-3 py-2 bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-700/60 text-emerald-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                title="Ekspor daftar pengguna (sesuai filter) ke file Excel (.xlsx)"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Ekspor Excel</span>
+              </button>
+              <button
+                onClick={handleClearAndResync}
+                className="px-3 py-2 bg-blue-950/60 hover:bg-blue-900 border border-blue-700/50 text-blue-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Sliders className="w-3.5 h-3.5 text-amber-400" />
+                <span>Sinkronkan Ulang</span>
+              </button>
             </div>
 
             {/* Filter & Pencarian Bar */}
@@ -1438,7 +1414,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   className="bg-slate-900/90 rounded-2xl p-4 border border-slate-800 space-y-3 shadow-lg"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0 break-words">
                       <h4 className="font-extrabold text-white text-sm leading-snug">
                         {m.fullName}
                       </h4>
@@ -1475,7 +1451,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-800/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/60">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-bold text-slate-500 uppercase">Jabatan:</span>
                       {renderJabatanBadge(m)}
@@ -1552,7 +1528,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
             {/* List Tabel Periode */}
             <div className="rounded-3xl bg-slate-900 border border-slate-800 overflow-hidden shadow-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table data-cards="period" className="w-full text-left text-xs">
                   <thead className="bg-slate-950/80 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800">
                     <tr>
                       <th className="py-3.5 px-4">Nama Periode</th>
@@ -1566,7 +1542,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     {periods.map((p) => {
                       return (
                         <tr key={p.id} className="hover:bg-blue-950/30 transition">
-                          <td className="py-3.5 px-4 font-bold text-white flex items-center gap-2">
+                          <td data-label="Periode" className="py-3.5 px-4 font-bold text-white flex items-center gap-2">
                             <span>{p.name}</span>
                             {p.isActive && (
                               <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-black uppercase">
@@ -1574,13 +1550,13 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                               </span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-blue-300">
+                          <td data-label="Tahun akademik" className="py-3.5 px-4 font-mono font-bold text-blue-300">
                             {p.academicYear}
                           </td>
-                          <td className="py-3.5 px-4 text-slate-300 font-semibold">
+                          <td data-label="Semester" className="py-3.5 px-4 text-slate-300 font-semibold">
                             Semester {p.semester}
                           </td>
-                          <td className="py-3.5 px-4 text-center">
+                          <td data-label="Status" className="py-3.5 px-4 text-center">
                             {p.isActive ? (
                               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -1592,7 +1568,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                               </span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-center">
+                          <td data-label="Aksi" className="py-3.5 px-4 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               {!p.isActive && (
                                 <button
@@ -2052,7 +2028,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
             {/* Tabel Riwayat Log Audit */}
             <div className="rounded-3xl bg-slate-900 border border-slate-800 overflow-hidden shadow-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table data-cards="audit" className="w-full text-left text-xs">
                   <thead className="bg-slate-950/80 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800">
                     <tr>
                       <th className="py-3.5 px-4">Waktu (WIB)</th>
@@ -2107,27 +2083,27 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
                         return (
                           <tr key={log.id} className="hover:bg-blue-950/30 transition">
-                            <td className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">
+                            <td data-label="Waktu (WIB)" className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">
                               <span className="block font-bold text-white">{timeFormatted}</span>
                               <span className="text-[10px] text-slate-500">{dateFormatted}</span>
                             </td>
 
-                            <td className="py-3 px-4">
+                            <td data-label="Pelaksana" className="py-3 px-4">
                               <span className="font-bold text-white block">{log.actorName}</span>
                               <span className="text-[10px] text-blue-300">{log.actorRole}</span>
                             </td>
 
-                            <td className="py-3 px-4 text-center">
+                            <td data-label="Aktivitas" className="py-3 px-4 text-center">
                               <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${badgeColor}`}>
                                 {log.actionType.replace(/_/g, ' ')}
                               </span>
                             </td>
 
-                            <td className="py-3 px-4 font-bold text-slate-200">
+                            <td data-label="Target" className="py-3 px-4 font-bold text-slate-200">
                               {log.target}
                             </td>
 
-                            <td className="py-3 px-4 text-slate-300 text-xs max-w-md leading-relaxed">
+                            <td data-label="Rincian" className="py-3 px-4 text-slate-300 text-xs max-w-md leading-relaxed">
                               {log.description}
                             </td>
                           </tr>
@@ -2165,7 +2141,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
       </main>
 
       {/* Footer Hak Cipta SIMAK GenBI & PD-Dev */}
-      <Footer className="border-t-blue-900/40 bg-slate-900/90 text-slate-300" />
+      <Footer showWhatsApp={false} className="border-t-blue-900/40 bg-slate-900/90 text-slate-300" />
 
       {activeTab !== 'bph-panel' && (
         <MobileBottomNav
@@ -2209,7 +2185,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
       {/* MODAL CRUD PERIODE KEPENGURUSAN */}
       {showPeriodModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+        <SoftDialog label="Periode kepengurusan" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-slate-900 border border-blue-500/30 p-5 sm:p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
             <div>
               <h3 className="text-base font-black text-white">
@@ -2295,7 +2271,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
 
               <div className="pt-2 flex gap-2">
-                <button
+                <button data-dismiss
                   type="button"
                   onClick={() => setShowPeriodModal(false)}
                   className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition cursor-pointer"
@@ -2312,14 +2288,14 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* MODAL UBAH HAK AKSES & JABATAN PENGGUNA */}
       {editingMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+        <SoftDialog label="Ubah anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-slate-900 border border-blue-500/30 p-5 sm:p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setEditingMember(null)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
             >
@@ -2493,14 +2469,14 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* MODAL MASTER JABATAN & DIVISI ORGANISASI */}
       {showMasterModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in">
+        <SoftDialog label="Master jabatan dan divisi" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-lg rounded-[32px] bg-slate-900 border border-indigo-500/30 p-6 shadow-2xl space-y-4 relative max-h-[90vh] flex flex-col">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowMasterModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
             >
@@ -2685,14 +2661,14 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </button>
             </div>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* MODAL TAMBAH PENERIMA BEASISWA BARU */}
       {showAddMemberModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+        <SoftDialog label="Tambah anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-slate-900 border border-emerald-500/30 p-5 sm:p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowAddMemberModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
             >
@@ -2791,14 +2767,14 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* MODAL PENYESUAIAN POIN ANGGOTA OLEH SUPER ADMIN */}
       {showAdjustPointsModal && adjustTargetMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+        <SoftDialog label="Penyesuaian poin" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-slate-900 border border-amber-500/30 p-5 sm:p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => {
                 setShowAdjustPointsModal(false);
                 setAdjustTargetMember(null);
@@ -2876,7 +2852,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
     </div>
   );

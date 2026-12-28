@@ -1,3 +1,4 @@
+import { SoftDialog } from './SoftDialog';
 import React, { useRef } from 'react';
 import { X, Printer, Users, CheckCircle2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -61,7 +62,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
   )}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white print:static">
+    <SoftDialog label="Daftar hadir" printable className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white print:static">
       <div className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden my-auto border border-slate-200 print:shadow-none print:border-none print:m-0 print:w-full print:rounded-none">
         {/* Header Action Bar (Hidden on Print) */}
         <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-900 text-white flex items-center justify-between gap-2 print:hidden">
@@ -81,7 +82,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
               <span className="hidden sm:inline">Cetak / Simpan PDF</span>
               <span className="sm:hidden">PDF</span>
             </button>
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
             >
@@ -248,7 +249,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </SoftDialog>
   );
 };
 

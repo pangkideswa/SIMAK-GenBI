@@ -1,4 +1,9 @@
 import { TiedPodium } from '../components/TiedPodium';
+import { ThemeToggle, useSimakTheme } from '../components/SimakTheme';
+import { SoftToast } from '../components/SoftToast';
+import { SoftDialog } from '../components/SoftDialog';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import { DashboardBanner } from '../components/DashboardBanner';
 import { identityFilter } from '../lib/identityFilter';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -40,7 +45,7 @@ import {
   Camera,
   RefreshCw,
   ImagePlus,
-  Phone,
+  ClipboardPlus,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
@@ -325,6 +330,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onLogout,
   onSwitchToMemberView,
 }) => {
+  const [theme, changeTheme] = useSimakTheme();
   const isKadiv = user.role === 'kadiv';
   const roleBadgeLabel = isKadiv ? 'KADIV' : 'BPH';
   const roleSubLabel = isKadiv ? `Kepala Divisi ${user.division}` : 'BPH Komisariat';
@@ -2956,32 +2962,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const activeEventsCount = events.filter((e) => e.is_active).length;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
-      {/* Floating Toast Notification (Hijau = Sukses, Merah = Gagal/Error, Kuning = Info/Peringatan) */}
-      {toast && (
-        <div
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center gap-2.5 text-xs font-bold animate-in slide-in-from-top-4 duration-300 ${
-            toast.type === 'error'
-              ? 'bg-rose-600/95 text-white border-rose-400/50 shadow-rose-950/40'
-              : toast.type === 'info' || toast.type === 'warning'
-              ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-amber-950/30 font-extrabold'
-              : 'bg-emerald-600/95 text-white border-emerald-400/50 shadow-emerald-950/40'
-          }`}
-        >
-          {toast.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
-          ) : toast.type === 'info' || toast.type === 'warning' ? (
-            <Info className="w-4 h-4 text-slate-950 shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-100 shrink-0" />
-          )}
-          <span>{toast.message}</span>
-        </div>
-      )}
+    <div data-ui-theme={theme} data-dashboard="admin" className="min-h-screen bg-slate-50 pb-20 text-slate-800 flex flex-col items-center relative overflow-x-hidden md:pb-0">
+      {toast && <SoftToast {...toast} />}
 
       <div className="w-full min-h-screen flex flex-col">
         {/* Sticky Header BPH */}
-        <header className="sticky top-0 z-30 w-full px-3 sm:px-8 py-2.5 sm:py-4 bg-white/95 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
+        <header className="dashboard-header sticky top-0 z-30 w-full px-3 sm:px-8 py-2.5 sm:py-4 bg-white/95 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
           <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-white p-1 shadow-xs border border-slate-200 flex items-center justify-center shrink-0">
@@ -3014,6 +3000,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+            <ThemeToggle theme={theme} onChange={changeTheme} />
             {/* Tombol Lonceng Notifikasi PWA */}
             <button
               onClick={handleTogglePushNotification}
@@ -3056,8 +3043,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
         {/* Content Body */}
         <main className="w-full max-w-7xl mx-auto flex-1 p-4 sm:p-6 lg:p-8 pb-10 space-y-6">
+          <DashboardBanner>
+            <h2>Halo, {user.fullName}</h2>
+            <p className="mt-2 text-xs font-semibold text-cyan-100 sm:text-sm">{roleSubLabel}</p>
+          </DashboardBanner>
           {/* Header KPI Stats Banner */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          <div className="dashboard-stats grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             <div className="p-4 sm:p-5 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-xs flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
                 <Calendar className="w-6 h-6" />
@@ -3116,7 +3107,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
 
           {/* Bar Periode Kepengurusan & Arsip Multi-Semester (Responsive Mobile) */}
-          <div className="p-3 sm:p-4 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs space-y-2.5 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-4">
+          <div className="dashboard-surface p-3 sm:p-4 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs space-y-2.5 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-4">
             <div className="flex items-center justify-between sm:justify-start gap-2">
               <div className="flex items-center gap-1.5 text-slate-700 font-extrabold text-xs">
                 <CalendarDays className="w-4 h-4 text-blue-600 shrink-0" />
@@ -3133,7 +3124,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   const label = matched?.statusLabel || (isCurrentActive ? 'Aktif' : 'Masa yang akan datang');
                   return (
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`inline-block text-center text-balance px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
                         isCurrentActive
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -3212,7 +3203,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           })()}
 
           {/* Navigation Tab */}
-          <div className="hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
+          <div className="dashboard-tabs hidden p-1 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xs gap-1 md:flex">
             <button
               onClick={() => setActiveTab('events')}
               className={`flex-1 min-w-[130px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
@@ -3334,7 +3325,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     return (
                       <div
                         key={ev.id}
-                        className={`p-5 rounded-[28px] bg-white/95 backdrop-blur-md border ring-1 shadow-xs transition-all flex flex-col justify-between space-y-4 ${
+                        className={`dashboard-surface p-5 rounded-[28px] bg-white/95 backdrop-blur-md border ring-1 shadow-xs transition-all flex flex-col justify-between space-y-4 ${
                           ev.is_active
                             ? 'border-slate-200/80 ring-slate-900/5 hover:shadow-md'
                             : 'border-slate-200 ring-slate-200/50 opacity-80 bg-slate-100/50'
@@ -3733,7 +3724,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 ) : (
                   <>
                   <div className="overflow-x-auto rounded-[24px] border border-slate-200/80 bg-white/95 shadow-xs">
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table data-cards="rekap" className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50/90 text-slate-500 border-b border-slate-200">
                           <th className="py-3 px-2.5 font-bold text-center">Rank</th>
@@ -3752,6 +3743,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <tbody className="divide-y divide-slate-100">
                         {paginatedRekapEvaluations.map((rawM, rowIdx) => {
                           const m = sanitizeMemberIdentity(rawM);
+                          const rawPhone = String((m as any).phone || '').replace(/\D/g, '');
+                          const canMessage = rawPhone.length >= 9;
                           const rosterMeta = DEFAULT_ROSTER_60.find(
                             (r) => r.npm === normalizeStudentId(m.npm || m.nim)
                           );
@@ -3769,10 +3762,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                           return (
                             <tr key={m.user_id} className="hover:bg-slate-50/70 transition">
-                              <td className="py-2.5 px-2.5 text-center font-black text-slate-500">
+                              <td data-label="Rank" className="py-2.5 px-2.5 text-center font-black text-slate-500">
                                 #{(safeRekapPage - 1) * MEMBER_PAGE_SIZE + rowIdx + 1}
                               </td>
-                              <td className="py-2.5 px-3.5">
+                              <td data-label="Anggota" className="py-2.5 px-3.5">
                                 <div className="flex items-center gap-2.5">
                                   {resolveAvatarUrl(m) ? (
                                     <img
@@ -3813,18 +3806,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2.5 px-3 font-medium text-slate-600">{m.division}</td>
-                              <td className="py-2.5 px-2.5 text-center font-bold text-slate-800">
+                              <td data-label="Divisi" className="py-2.5 px-3 font-medium text-slate-600">{m.division}</td>
+                              <td data-label="Hadir" className="py-2.5 px-2.5 text-center font-bold text-slate-800">
                                 {m.seluruh_hadir ?? m.total_hadir}
                               </td>
-                              <td className="py-2.5 px-2.5 text-center text-slate-600">{m.total_izin}</td>
-                              <td className="py-2.5 px-2.5 text-center text-slate-600">{m.total_sakit ?? 0}</td>
-                              <td className="py-2.5 px-2.5 text-center font-semibold text-indigo-700">{m.delegasi_count ?? 0}</td>
-                              <td className="py-2.5 px-2.5 text-center font-semibold text-emerald-700">{m.keaktifan_count ?? 0}</td>
-                              <td className="py-2.5 px-3 text-right">
+                              <td data-label="Izin" className="py-2.5 px-2.5 text-center text-slate-600">{m.total_izin}</td>
+                              <td data-label="Sakit" className="py-2.5 px-2.5 text-center text-slate-600">{m.total_sakit ?? 0}</td>
+                              <td data-label="Delegasi" className="py-2.5 px-2.5 text-center font-semibold text-indigo-700">{m.delegasi_count ?? 0}</td>
+                              <td data-label="Keaktifan" className="py-2.5 px-2.5 text-center font-semibold text-emerald-700">{m.keaktifan_count ?? 0}</td>
+                              <td data-label="Total poin" className="py-2.5 px-3 text-right">
                                 <span className="font-black text-blue-600">{m.total_points}</span>
                               </td>
-                              <td className="py-2.5 px-3.5 text-center">
+                              <td data-label="Predikat" className="py-2.5 px-3.5 text-center whitespace-nowrap">
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${predColor}`}>
                                   {m.predicate}
                                 </span>
@@ -3832,8 +3825,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   {m.attendance_percentage ?? 0}% kehadiran
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3 text-center">
-                                <div className="inline-flex items-center gap-1.5">
+                              <td data-label="Aksi" className="py-2.5 px-3 text-center">
+                                <div className="rekap-actions" role="group" aria-label={`Aksi untuk ${m.full_name}`}>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -3843,17 +3836,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       setBonusNote('');
                                       setShowBonusPointsModal(true);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 transition cursor-pointer text-[10px]"
+                                    className="text-indigo-700"
+                                    aria-label={`Tambah nilai keaktifan ${m.full_name}`}
                                     title="Tambah Nilai Keaktifan (Grup WA / Kontribusi)"
                                   >
-                                    <Plus className="w-3 h-3 text-emerald-600" />
-                                    <span>Nilai</span>
+                                    <ClipboardPlus size={19} aria-hidden="true" /><span className="lg:hidden">Nilai</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      const rawPhone = String((m as any).phone || '').replace(/\D/g, '');
-                                      if (!rawPhone || rawPhone.length < 9) {
+                                      if (!canMessage) {
                                         showToast(`Nomor WA ${m.full_name} belum diisi di profilnya.`, 'info');
                                         return;
                                       }
@@ -3867,29 +3859,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       );
                                       window.open(`https://wa.me/${waPhone}?text=${msg}`, '_blank');
                                     }}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl font-bold border transition cursor-pointer text-[10px] ${
-                                      (m as any).phone
-                                        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                                        : 'bg-slate-50 hover:bg-slate-100 text-slate-400 border-slate-200'
-                                    }`}
-                                    title={
-                                      (m as any).phone
-                                        ? `Hubungi ${m.full_name} via WhatsApp (${(m as any).phone})`
-                                        : 'Nomor WA belum diisi oleh anggota'
-                                    }
+                                    className={canMessage ? 'text-emerald-700' : 'text-slate-400'}
+                                    aria-label={canMessage ? `Hubungi ${m.full_name} via WhatsApp` : `Nomor WhatsApp ${m.full_name} belum tersedia`}
+                                    title={canMessage ? `Hubungi ${m.full_name} via WhatsApp` : 'Nomor WhatsApp belum tersedia'}
                                   >
-                                    <Phone className="w-3 h-3" />
-                                    <span>WA</span>
+                                    <WhatsAppIcon /><span className="lg:hidden">WA</span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => openMemberReport(m)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 transition cursor-pointer text-[10px]"
-                                    title="Cetak Rapor Keaktifan & Rekomendasi Beasiswa BI"
-                                  >
-                                    <Printer className="w-3 h-3 text-blue-600" />
-                                    <span>Cetak PDF</span>
-                                  </button>
+                                  {canPrintMemberReport && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openMemberReport(m)}
+                                      className="text-blue-700"
+                                      aria-label={`Cetak PDF rapor ${m.full_name}`}
+                                      title="Cetak Rapor Keaktifan & Rekomendasi Beasiswa BI"
+                                    >
+                                      <Printer size={19} aria-hidden="true" /><span className="lg:hidden">PDF</span>
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -4019,13 +4005,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <span className="font-black text-slate-800 text-sm">{p1.attendance_percentage}%</span>
                             </div>
                           </div>
-                          <button
-                            onClick={() => openMemberReport(p1)}
-                            className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Cetak Rapor PDF</span>
-                          </button>
+                          {canPrintMemberReport && (
+                            <button
+                              onClick={() => openMemberReport(p1)}
+                              className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-slate-600" />
+                              <span>Cetak Rapor PDF</span>
+                            </button>
+                          )}
                         </div>
                       );
                     })()}
@@ -4072,13 +4060,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <span className="font-black text-amber-900 text-base">{p0.attendance_percentage}%</span>
                             </div>
                           </div>
-                          <button
-                            onClick={() => openMemberReport(p0)}
-                            className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/20"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span>Cetak Rapor Beasiswa BI (PDF)</span>
-                          </button>
+                          {canPrintMemberReport && (
+                            <button
+                              onClick={() => openMemberReport(p0)}
+                              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/20"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Cetak Rapor Beasiswa BI (PDF)</span>
+                            </button>
+                          )}
                         </div>
                       );
                     })()}
@@ -4123,13 +4113,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <span className="font-black text-slate-800 text-sm">{p2.attendance_percentage}%</span>
                           </div>
                         </div>
-                          <button
-                            onClick={() => openMemberReport(p2)}
-                            className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Cetak Rapor PDF</span>
-                          </button>
+                          {canPrintMemberReport && (
+                            <button
+                              onClick={() => openMemberReport(p2)}
+                              className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-slate-600" />
+                              <span>Cetak Rapor PDF</span>
+                            </button>
+                          )}
                         </div>
                       );
                     })()}
@@ -4175,7 +4167,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               {/* TABEL LENGKAP KLASEMEN LEADERBOARD */}
               <div className="rounded-3xl bg-white/90 backdrop-blur-md border border-slate-200/80 overflow-hidden shadow-xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table data-cards="ranking" className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">
                       <tr>
                         <th className="py-3.5 px-4 text-center">Rank</th>
@@ -4185,7 +4177,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <th className="py-3.5 px-4 text-center">Delegasi / Keaktifan</th>
                         <th className="py-3.5 px-4 text-center">Total Poin</th>
                         <th className="py-3.5 px-4 text-center">Predikat</th>
-                        <th className="py-3.5 px-4 text-center">Rapor PDF</th>
+                        {canPrintMemberReport && <th className="py-3.5 px-4 text-center">Rapor PDF</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
@@ -4203,7 +4195,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               isTop1 ? 'bg-amber-50/40' : isTop2 ? 'bg-slate-50/50' : isTop3 ? 'bg-orange-50/20' : ''
                             }`}
                           >
-                            <td className="py-3.5 px-4 text-center font-bold tabular-nums">
+                            <td data-label="Rank" className="py-3.5 px-4 text-center font-bold tabular-nums">
                               {isTop1 ? (
                                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs shadow-xs">
                                   #1
@@ -4221,7 +4213,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               )}
                             </td>
 
-                            <td className="py-3.5 px-4">
+                            <td data-label="Anggota" className="py-3.5 px-4">
                               <div className="flex items-center gap-3">
                                 {resolveAvatarUrl(ev) ? (
                                   <img
@@ -4256,14 +4248,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-4">
+                            <td data-label="Divisi & jabatan" className="py-3.5 px-4">
                               <span className="text-slate-700 font-semibold">{ev.division}</span>
                               <span className="text-[10px] text-slate-400 block font-medium">
                                 {resolveUserJabatan(ev)}
                               </span>
                             </td>
 
-                            <td className="py-3.5 px-4 text-center">
+                            <td data-label="Hadir / Izin / Sakit" className="py-3.5 px-4 text-center">
                               <div className="inline-flex items-center gap-1 font-mono text-[11px] font-bold">
                                 <span className="text-emerald-600">{ev.seluruh_hadir ?? ev.total_hadir ?? 0}H</span>
                                 <span className="text-slate-300">&bull;</span>
@@ -4273,7 +4265,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-4 text-center">
+                            <td data-label="Delegasi / Keaktifan" className="py-3.5 px-4 text-center">
                               <div className="inline-flex items-center gap-1 font-mono text-[11px] font-bold">
                                 <span className="text-indigo-600">{ev.delegasi_count ?? 0}D</span>
                                 <span className="text-slate-300">&bull;</span>
@@ -4281,13 +4273,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-4 text-center">
+                            <td data-label="Total" className="py-3.5 px-4 text-center">
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-black text-xs">
                                 {ev.total_points} Poin
                               </span>
                             </td>
 
-                            <td className="py-3.5 px-4 text-center">
+                            <td data-label="Predikat" className="py-3.5 px-4 text-center">
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
                                   ev.predicate === 'Sangat Aktif'
@@ -4301,16 +4293,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </span>
                             </td>
 
-                            <td className="py-3.5 px-4 text-center">
-                              <button
-                                onClick={() => openMemberReport(ev)}
-                                className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 text-xs font-bold transition flex items-center gap-1 mx-auto cursor-pointer shadow-xs active:scale-95"
-                                title="Download / Cetak PDF Rapor Resmi Bank Indonesia"
-                              >
-                                <Printer className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Rapor PDF</span>
-                              </button>
-                            </td>
+                            {canPrintMemberReport && (
+                              <td data-label="Rapor PDF" className="py-3.5 px-4 text-center">
+                                <button
+                                  onClick={() => openMemberReport(ev)}
+                                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 text-xs font-bold transition flex items-center gap-1 mx-auto cursor-pointer shadow-xs active:scale-95"
+                                  title="Download / Cetak PDF Rapor Resmi Bank Indonesia"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                  <span>Rapor PDF</span>
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -4383,15 +4377,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               ) : (
                 <>
                 <div className="overflow-x-auto rounded-3xl border border-slate-200/90 bg-white shadow-xs">
-                  <table className="w-full text-left border-collapse text-xs">
+                  <table data-cards="roster" className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50/90 text-slate-500 border-b border-slate-200">
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider">NPM</th>
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider">Nama Lengkap Sesuai SK</th>
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider">Divisi</th>
-                        <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider text-center">Jabatan / Role</th>
+                        {!isKadiv && <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider text-center">Jabatan / Role</th>}
                         <th className="py-3.5 px-4 font-black text-[11px] uppercase tracking-wider text-center">Status Aktivasi</th>
-                        {!isKadiv && <th className="py-3.5 px-4 font-semibold text-[11px] uppercase tracking-wider text-center">Aksi</th>}
+                        <th className="py-3.5 px-4 font-semibold text-[11px] uppercase tracking-wider text-center">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -4400,12 +4394,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         const identifier = w.npm || w.nim || '-';
                         return (
                           <tr key={identifier} className="hover:bg-blue-50/30 transition">
-                            <td className="py-3.5 px-4 font-mono font-bold text-slate-700">
+                            <td data-label="NPM" className="py-3.5 px-4 font-mono font-bold text-slate-700">
                               <span className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/80">
                                 {identifier}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4">
+                            <td data-label="Nama" className="py-3.5 px-4">
                               <span className="font-extrabold text-slate-900 block">{w.full_name}</span>
                               {((w as any).study_program || (w as any).semester || (w as any).penerimaan) && (
                                 <span className="text-[10px] text-slate-500 block mt-0.5">
@@ -4416,8 +4410,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 </span>
                               )}
                             </td>
-                            <td className="py-3.5 px-4 font-medium text-slate-600">{w.division}</td>
-                            {!isKadiv && <td className="py-3.5 px-4 text-center">
+                            <td data-label="Divisi" className="py-3.5 px-4 font-medium text-slate-600">{w.division}</td>
+                            {!isKadiv && <td data-label="Jabatan" className="py-3.5 px-4 text-center">
                               {(() => {
                                 const jab = resolveUserJabatan(w);
                                 if (jab === 'Ketua Umum') {
@@ -4471,7 +4465,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 );
                               })()}
                             </td>}
-                            <td className="py-3.5 px-4 text-center">
+                            <td data-label="Status" className="py-3.5 px-4 text-center">
                               {w.is_claimed ? (
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
@@ -4483,7 +4477,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 </span>
                               )}
                             </td>
-                            <td className="py-3.5 px-4 text-center">
+                            <td data-label="Aksi" className="py-3.5 px-4 text-center">
                               <div className="flex items-center justify-center gap-1.5">
                                 <button
                                   onClick={() => handleOpenEditWhitelist(w)}
@@ -4578,9 +4572,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       {/* Modal Buat Acara Baru */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Buat agenda" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowCreateModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -4715,14 +4709,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Edit Acara */}
       {showEditEventModal && editingEvent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Ubah agenda" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => {
                 setShowEditEventModal(false);
                 setEditingEvent(null);
@@ -4873,12 +4867,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Tampilkan QR Code Besar Sesi & Scanner ID Card Anggota */}
       {showQrModal && activeQrEvent && (
-        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in ${isProjectorMode ? 'p-2' : 'p-4'}`}>
+        <SoftDialog label="Presensi QR" className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in ${isProjectorMode ? 'p-2' : 'p-4'}`}>
           <div className={`w-full rounded-[36px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 text-center relative border border-slate-100 max-h-[92vh] overflow-y-auto ${isProjectorMode && qrModalMode === 'display' ? 'max-w-2xl sm:p-8' : 'max-w-sm'}`}>
             <div className="flex items-center justify-end gap-1.5 -mt-1 -mr-1">
               {qrModalMode === 'display' && (
@@ -4890,7 +4884,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   {isProjectorMode ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
                 </button>
               )}
-              <button
+              <button data-dismiss aria-label="Tutup"
                 onClick={() => {
                   stopBphScanner();
                   setShowQrModal(false);
@@ -4956,7 +4950,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {qrModalMode === 'display' ? (
               <>
                 {/* Render QR Besar */}
-                <div className={`mx-auto bg-white p-4 sm:p-5 rounded-3xl border-4 border-dashed border-blue-500 flex flex-col items-center justify-center shadow-2xl w-full aspect-square ${isProjectorMode ? 'max-w-[320px]' : 'max-w-[248px]'}`}>
+                <div data-qr className={`mx-auto bg-white p-4 sm:p-5 rounded-3xl border-4 border-dashed border-blue-500 flex flex-col items-center justify-center shadow-2xl w-full aspect-square ${isProjectorMode ? 'max-w-[320px]' : 'max-w-[248px]'}`}>
                   <QRCodeSVG
                     value={activeQrEvent.qr_token}
                     size={isProjectorMode ? 280 : 220}
@@ -5046,16 +5040,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </SoftDialog>
       )}
 
 
 
       {/* Modal Detail Peserta Hadir / Izin pada Sesi */}
       {selectedEventForParticipants && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Peserta agenda" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-lg rounded-[32px] bg-white p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[85vh] flex flex-col">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setSelectedEventForParticipants(null)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -5243,16 +5237,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
 
 
       {/* Modal Dispensasi Izin Langsung BPH */}
       {showDirectIzinModal && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Izin anggota" className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-lg rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               type="button"
               onClick={() => setShowDirectIzinModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
@@ -5442,14 +5436,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Tambah Anggota ke Whitelist SK */}
       {showAddWhitelistModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Tambah anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowAddWhitelistModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -5627,14 +5621,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
       {/* Modal Edit SK Anggota Whitelist */}
       {showEditWhitelistModal && editingWhitelist && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Ubah anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-md rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => {
                 setShowEditWhitelistModal(false);
                 setEditingWhitelist(null);
@@ -5810,16 +5804,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
 
 
       {/* Modal Import Massal CSV Whitelist */}
       {showImportCsvModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Impor anggota" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-lg rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setShowImportCsvModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -5914,16 +5908,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
 
 
       {/* Modal Dialog Tolak Izin dengan Alasan */}
       {rejectAttendanceId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Tolak pengajuan" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 text-left max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               onClick={() => setRejectAttendanceId(null)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -5974,7 +5968,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
 
@@ -5997,9 +5991,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       {/* Modal Penilaian Keaktifan Tambahan oleh BPH */}
       {showBonusPointsModal && bonusTargetMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+        <SoftDialog label="Tambah nilai keaktifan" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 relative border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <button
+            <button data-dismiss aria-label="Tutup"
               type="button"
               onClick={() => {
                 setShowBonusPointsModal(false);
@@ -6092,7 +6086,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </SoftDialog>
       )}
 
     </div>

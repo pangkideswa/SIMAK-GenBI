@@ -215,11 +215,11 @@ export function App() {
     setRecoverySuccess('');
 
     if (!recoveryPassword || recoveryPassword.length < 6) {
-      setRecoveryError('Password / PIN baru minimal 6 karakter.');
+      setRecoveryError('Kata Sandi baru minimal 6 karakter.');
       return;
     }
     if (recoveryPassword !== recoveryConfirm) {
-      setRecoveryError('Konfirmasi password baru tidak cocok.');
+      setRecoveryError('Konfirmasi kata sandi baru tidak cocok.');
       return;
     }
 
@@ -227,7 +227,7 @@ export function App() {
     try {
       const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
       if (error) throw error;
-      setRecoverySuccess('Password baru berhasil disimpan! Mengarahkan ke halaman login...');
+      setRecoverySuccess('Kata sandi baru berhasil disimpan! Mengarahkan ke halaman login...');
       setTimeout(async () => {
         try {
           await supabase.auth.signOut();
@@ -241,7 +241,7 @@ export function App() {
         setRecoverySuccess('');
       }, 1400);
     } catch (err: any) {
-      setRecoveryError(err?.message || 'Gagal memperbarui password baru.');
+      setRecoveryError(err?.message || 'Gagal memperbarui kata sandi baru.');
     } finally {
       setIsSavingRecovery(false);
     }
@@ -265,9 +265,9 @@ export function App() {
             <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-2">
               <KeyRound className="w-5 h-5" />
             </div>
-            <h2 className="text-lg font-extrabold text-slate-900">Buat Password / PIN Baru</h2>
+            <h2 className="text-lg font-extrabold text-slate-900">Buat Kata Sandi Baru</h2>
             <p className="text-xs text-slate-500">
-              Masukkan password baru minimal 6 karakter untuk akun SIMAK GENBI Anda.
+              Masukkan kata sandi baru minimal 6 karakter untuk akun SIMAK GENBI Anda.
             </p>
           </div>
 
@@ -287,7 +287,7 @@ export function App() {
             <form onSubmit={handleSubmitRecoveryPassword} className="space-y-3">
               <div className="space-y-1">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                  Password / PIN Baru
+                  Kata Sandi Baru
                 </label>
                 <input
                   type="password"
@@ -301,7 +301,7 @@ export function App() {
               </div>
               <div className="space-y-1">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                  Ulangi Password / PIN Baru
+                  Ulangi Kata Sandi Baru
                 </label>
                 <input
                   type="password"
@@ -309,7 +309,7 @@ export function App() {
                   minLength={6}
                   value={recoveryConfirm}
                   onChange={(e) => setRecoveryConfirm(e.target.value)}
-                  placeholder="Ketik ulang password baru"
+                  placeholder="Ketik ulang kata sandi baru"
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 />
               </div>
@@ -329,7 +329,7 @@ export function App() {
                   disabled={isSavingRecovery}
                   className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer disabled:opacity-60"
                 >
-                  {isSavingRecovery ? 'Menyimpan...' : 'Simpan Password'}
+                  {isSavingRecovery ? 'Menyimpan...' : 'Simpan Kata Sandi'}
                 </button>
               </div>
             </form>

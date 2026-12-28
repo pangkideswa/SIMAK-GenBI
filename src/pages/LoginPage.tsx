@@ -1,3 +1,6 @@
+import { useSimakTheme } from '../components/SimakTheme';
+import { SoftDialog } from '../components/SoftDialog';
+import { tiltHandlers } from '../components/tiltHandlers';
 import React, { useState, useEffect } from 'react';
 import {
   IdCard,
@@ -19,10 +22,13 @@ import { supabase } from '../lib/supabase';
 import { sanitizeMemberIdentity } from '../lib/attendanceSync';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../lib/rateLimiter';
 import { SatelliteLoader } from '../components/SatelliteLoader';
-import { InteractiveLoginBackground } from '../components/InteractiveLoginBackground';
+import { LoginBackdrop } from '../components/LoginBackdrop';
+import './LoginPage.css';
 import { Footer } from '../components/Footer';
 import { PwaInstallBanner } from '../components/PwaInstallBanner';
 import type { Division, Role } from '../types/database';
+
+const loginTilt = tiltHandlers();
 
 interface LoginPageProps {
   onLoginSuccess: (userProfile: {
@@ -37,12 +43,12 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
+  const [themeMode, setThemeMode] = useSimakTheme();
 
   // Form State Login (Tanpa Hardcoded Dummy)
   const [identifier, setIdentifier] = useState('');
-  const [pin, setPin] = useState('');
-  const [showPin, setShowPin] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   // Form State Register
   const [regNpm, setRegNpm] = useState('');
@@ -54,7 +60,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [isCheckingNpm, setIsCheckingNpm] = useState(false);
   const [npmVerified, setNpmVerified] = useState(false);
 
-  // Modal Reset Password / Lupa PIN
+  // Modal Reset Password / Lupa kata sandi
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotInput, setForgotInput] = useState('');
   const [isSendingReset, setIsSendingReset] = useState(false);
@@ -142,14 +148,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const resetPayload = await resetResponse.json().catch(() => null);
       if (!resetResponse.ok) {
         const resetError: any = new Error(
-          resetPayload?.error || 'Gagal mengirim email reset password.'
+          resetPayload?.error || 'Gagal mengirim email pemulihan akun.'
         );
         resetError.code = resetPayload?.code || `http_${resetResponse.status}`;
         throw resetError;
       }
 
       setForgotSuccess(
-        `Tautan reset password berhasil dikirim ke ${emailTarget}. Buka email Anda (periksa juga folder Spam), lalu klik tautannya untuk membuat password baru.`
+        `Tautan untuk mengatur ulang kata sandi berhasil dikirim ke ${emailTarget}. Buka email Anda (periksa juga folder Spam), lalu klik tautannya untuk membuat kata sandi baru.`
       );
     } catch (err: any) {
       const rawMessage = String(err?.message || '');
@@ -168,7 +174,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       if (/failed to fetch|networkerror/i.test(rawMessage)) {
         setForgotNeedsAdminHelp(true);
         setForgotError(
-          'Tidak dapat terhubung ke server reset PIN. Periksa koneksi internet lalu coba lagi, atau hubungi Super Admin.'
+          'Tidak dapat terhubung ke server reset kata sandi. Periksa koneksi internet lalu coba lagi, atau hubungi Super Admin.'
         );
       } else if (isEmailDeliveryIssue) {
         setForgotNeedsAdminHelp(true);
@@ -176,7 +182,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           rawMessage || 'Email reset gagal dikirim lewat layanan Resend. Coba lagi beberapa saat atau hubungi Super Admin.'
         );
       } else {
-        setForgotError(rawMessage || 'Gagal mengirim email reset password.');
+        setForgotError(rawMessage || 'Gagal mengirim email pemulihan akun.');
       }
     } finally {
       setIsSendingReset(false);
@@ -299,8 +305,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       setErrorMessage('NPM atau Email wajib diisi.');
       return;
     }
-    if (!pin.trim()) {
-      setErrorMessage('PIN / Password wajib diisi.');
+    if (!password.trim()) {
+      setErrorMessage('Kata sandi wajib diisi.');
       return;
     }
 
@@ -358,7 +364,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const { data: authData, error: authError } = emailToLogin.includes('@')
         ? await supabase.auth.signInWithPassword({
             email: emailToLogin,
-            password: pin,
+            password,
           })
         : { data: { user: null }, error: { message: 'NPM aktif belum memiliki email login yang valid.' } as any };
 
@@ -371,7 +377,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         }
         if (authError.message.toLowerCase().includes('invalid login credentials')) {
           throw new Error(
-            'NPM/Email atau Password salah, atau akun Anda belum diaktivasi.'
+            'NPM/Email atau kata sandi salah, atau akun Anda belum diaktivasi.'
           );
         }
         throw authError;
@@ -414,14 +420,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       if (failCheck.isLocked) {
         setCooldownSeconds(failCheck.retryAfterSeconds);
         setErrorMessage(
-          `Terlalu banyak percobaan PIN salah (5x). Akses login dikunci sementara selama ${failCheck.retryAfterSeconds} detik demi keamanan.`
+          `Kata sandi salah 5 kali. Akses login dikunci sementara selama ${failCheck.retryAfterSeconds} detik demi keamanan.`
         );
       } else if (failCheck.remainingAttempts <= 2) {
         setErrorMessage(
           `${err.message || 'Gagal masuk.'} (Tersisa ${failCheck.remainingAttempts} kesempatan sebelum login dikunci sementara)`
         );
       } else {
-        setErrorMessage(err.message || 'Gagal masuk. Periksa kembali NPM/Email dan PIN Anda.');
+        setErrorMessage(err.message || 'Gagal masuk. Periksa kembali NPM/Email dan kata sandi Anda.');
       }
     } finally {
       setIsLoading(false);
@@ -450,7 +456,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     }
 
     if (regPassword.length < 6) {
-      setErrorMessage('Password minimal 6 karakter.');
+      setErrorMessage('Kata sandi minimal 6 karakter.');
       return;
     }
 
@@ -486,7 +492,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         }
         setIsRegisterMode(false);
         setIdentifier(regNpm);
-        setPin(regPassword);
+        setPassword(regPassword);
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Gagal melakukan aktivasi akun.');
@@ -496,9 +502,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   };
 
   const isDark = themeMode === 'dark';
+  const classicPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('ui') === 'classic';
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-between items-center bg-transparent overflow-x-hidden p-4 sm:p-6 transition-colors duration-500">
+    <div
+      data-soft-ui={classicPreview ? undefined : themeMode}
+      className="login-page relative isolate flex min-h-dvh flex-col items-center bg-[#071d49] px-4 text-white sm:px-8"
+    >
+      <LoginBackdrop dark={isDark} />
       {/* Loading Satelit Animasi */}
       {isLoading && (
         <SatelliteLoader
@@ -508,69 +519,50 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         />
       )}
 
-      {/* 21st.dev Inspired Interactive Cyber Constellation & Aurora Background (Day/Night) */}
-      <InteractiveLoginBackground theme={themeMode} />
 
-      {/* Tombol Icon Toggle Day / Night Mode di Pojok Kanan Atas */}
-      <div className="w-full max-w-md flex justify-end z-20 pt-2">
+      <header className="flex w-full max-w-[1240px] items-center gap-2 py-5 sm:gap-3 sm:py-8 lg:w-[90%]">
+        <img src="/logo-genbi.png" alt="Logo GenBI UNMA" className="size-12 rounded-2xl bg-white p-1 object-contain sm:size-14" />
+        <div className="mr-auto">
+          <p className="text-sm font-extrabold sm:text-lg">GenBI Komisariat</p>
+          <p className="text-[11px] font-medium text-blue-100 sm:text-sm">Universitas Majalengka</p>
+        </div>
+        <PwaInstallBanner compact className="max-sm:px-0 max-sm:[&>button]:size-10 max-sm:[&>button]:justify-center max-sm:[&>button]:rounded-full max-sm:[&>button]:bg-blue-950/40 sm:rounded-3xl sm:border sm:border-white/25 sm:bg-blue-950/50 sm:[&:has(p)]:pb-3" />
         <button
           type="button"
           onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
-          className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-md border active:scale-95 ${
-            isDark
-              ? 'bg-slate-900/80 text-amber-300 border-amber-400/30 hover:bg-slate-800 hover:border-amber-400/60 shadow-amber-500/10'
-              : 'bg-white/90 text-indigo-600 border-slate-200 hover:bg-white hover:border-indigo-300 shadow-blue-500/10'
-          }`}
-          title={isDark ? 'Beralih ke Mode Terang (Day Mode)' : 'Beralih ke Mode Gelap (Night Mode)'}
-          aria-label="Toggle tema tampilan"
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-white/40 bg-blue-950/30 transition hover:bg-blue-950/60"
+          aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
         >
-          {isDark ? (
-            <Sun className="w-4 h-4 text-amber-400 fill-amber-400" />
-          ) : (
-            <Moon className="w-4 h-4 text-indigo-600 fill-indigo-600" />
-          )}
+          {isDark ? <Sun size={19} /> : <Moon size={19} />}
         </button>
-      </div>
 
-      <div className="w-full max-w-md my-auto pt-2 pb-2 relative z-10">
-        {/* Main Card Clean Glassmorphism Adaptif Day / Night */}
-        <div
-          className={`rounded-[32px] p-6 sm:p-8 shadow-2xl transition-all duration-300 ${
-            isDark
-              ? 'bg-slate-900/85 backdrop-blur-2xl border border-blue-500/30 ring-1 ring-blue-500/20 text-white shadow-blue-950/80'
-              : 'bg-white/95 backdrop-blur-2xl border border-white/80 ring-1 ring-slate-900/5 text-slate-900 shadow-blue-900/10'
-          }`}
-        >
-          {/* Header Brand dengan Logo Resmi GenBI UNMA */}
-          <div className="flex flex-col items-center text-center mb-6">
-            <div className="mb-3">
-              <div
-                className={`w-20 h-20 rounded-3xl p-2.5 shadow-lg border flex items-center justify-center transition-colors ${
-                  isDark
-                    ? 'bg-slate-950 border-blue-500/30 shadow-slate-950/50'
-                    : 'bg-white border-slate-200/80 shadow-slate-900/5'
-                }`}
-              >
-                <img
-                  src="/logo-genbi.png"
-                  alt="Logo GenBI UNMA"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-            </div>
+      </header>
 
-            <div className="space-y-1">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                <span className={isDark ? 'text-white' : 'text-slate-900'}>SIMAK</span>{' '}
-                <span className={isDark ? 'text-blue-400' : 'text-blue-600'}>
-                  GENBI
-                </span>
-              </h1>
-              <p className={`text-xs sm:text-sm font-medium ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
-                Sistem Informasi Manajemen & Keaktifan GenBI
-              </p>
-            </div>
+      <main className="my-auto grid w-full max-w-[480px] items-center gap-6 py-3 lg:w-[90%] lg:max-w-[1240px] lg:grid-cols-[1fr_minmax(420px,44%)] lg:gap-12">
+        <section className="login-intro text-center lg:text-left">
+          <p className="text-[clamp(2rem,9vw,3rem)] font-extrabold leading-[1.04] tracking-[-.055em] lg:text-[clamp(5rem,7.8vw,7.5rem)]">
+            <span className="lg:block">SIMAK</span>{' '}
+            <span className="text-cyan-300">GenBI</span><span className="text-red-400">.</span>
+          </p>
+          <p className="mx-auto mt-3 max-w-[390px] text-balance text-sm font-medium leading-relaxed text-blue-50 lg:mx-0 lg:mt-6 lg:text-xl">
+            Sistem Informasi Manajemen &amp; Keaktifan GenBI
+          </p>
+          <div className="mt-8 hidden items-center gap-4 text-xs font-bold uppercase tracking-[.22em] text-cyan-200 lg:flex">
+            <span className="h-px w-12 bg-cyan-300" /> Energi untuk Negeri
           </div>
+        </section>
+
+        <div
+          {...loginTilt}
+          className={`login-panel w-full rounded-[28px] border px-6 py-8 shadow-2xl shadow-blue-950/30 backdrop-blur-xl sm:p-10 xl:p-12 ${
+          isDark ? 'border-white/20 bg-slate-900/85' : 'border-white/80 bg-white/95 text-slate-900'
+        }`}>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            {isRegisterMode ? 'Aktivasi akun' : 'Selamat datang!'}
+          </h1>
+          <p className={`mt-2 mb-7 text-sm leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+            {isRegisterMode ? 'Verifikasi NPM untuk mengaktifkan akun SIMAK.' : 'Masuk ke akun SIMAK GenBI kamu.'}
+          </p>
 
           {/* Alert Error / Success */}
           {errorMessage && (
@@ -606,14 +598,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           {/* Formulir: Login vs Aktivasi */}
           {!isRegisterMode ? (
             /* FORM LOGIN */
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-5">
               <div className="space-y-1.5">
-                <label
-                  className={`text-xs font-bold uppercase tracking-wider ${
-                    isDark ? 'text-slate-300' : 'text-slate-600'
-                  }`}
-                >
-                  NPM atau Email Terdaftar
+                <label htmlFor="login-id" className="block text-sm font-semibold">
+                  NPM atau email
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -622,13 +610,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   <input
                     type="text"
                     required
+                    id="login-id"
+                    autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Masukkan NPM atau email..."
-                    className={`w-full pl-11 pr-4 py-3 rounded-2xl text-sm font-medium transition focus:outline-none focus:ring-2 ${
+                    placeholder="Masukkan NPM atau email"
+                    className={`w-full pl-11 pr-4 py-3 rounded-xl text-base sm:text-sm font-medium transition focus:outline-none focus:ring-2 ${
                       isDark
-                        ? 'bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-500 focus:ring-blue-500/40 focus:border-blue-400'
-                        : 'bg-white/90 border border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-blue-600/30 focus:border-blue-600 shadow-xs'
+                        ? 'bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-400 focus:ring-blue-500/40 focus:border-blue-400'
+                        : 'bg-white border border-slate-300 text-slate-900 placeholder-slate-500 focus:ring-blue-600/30 focus:border-blue-600 shadow-xs'
                     }`}
                   />
                 </div>
@@ -636,12 +626,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
               <div className="space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <label
-                    className={`text-xs font-bold uppercase tracking-wider ${
-                      isDark ? 'text-slate-300' : 'text-slate-600'
-                    }`}
-                  >
-                    PIN / Password
+                  <label htmlFor="login-password" className="text-sm font-semibold">
+                    Kata sandi
                   </label>
                   <button
                     type="button"
@@ -655,7 +641,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                       isDark ? 'text-cyan-400 hover:text-cyan-300' : 'text-blue-600 hover:text-blue-700'
                     }`}
                   >
-                    Lupa PIN?
+                    Lupa kata sandi?
                   </button>
                 </div>
                 <div className="relative">
@@ -663,23 +649,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     <Lock className="w-5 h-5" />
                   </div>
                   <input
-                    type={showPin ? 'text' : 'password'}
+                    type={showPassword ? 'text' : 'password'}
                     required
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    placeholder="Masukkan Password / PIN"
-                    className={`w-full pl-11 pr-11 py-3 rounded-2xl text-sm font-medium transition focus:outline-none focus:ring-2 ${
+                    id="login-password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi"
+                    className={`w-full pl-11 pr-11 py-3 rounded-xl text-base sm:text-sm font-medium transition focus:outline-none focus:ring-2 ${
                       isDark
-                        ? 'bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-500 focus:ring-blue-500/40 focus:border-blue-400'
-                        : 'bg-white/90 border border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-blue-600/30 focus:border-blue-600 shadow-xs'
+                        ? 'bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-400 focus:ring-blue-500/40 focus:border-blue-400'
+                        : 'bg-white border border-slate-300 text-slate-900 placeholder-slate-500 focus:ring-blue-600/30 focus:border-blue-600 shadow-xs'
                     }`}
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPin(!showPin)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-200 transition cursor-pointer"
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-500 hover:text-blue-500 transition cursor-pointer"
                   >
-                    {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
                 </div>
               </div>
@@ -688,7 +677,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
                   <Lock className="w-4 h-4 shrink-0 text-rose-400" />
                   <span>
-                    Login terkunci sementara karena 5x salah PIN. Mohon tunggu <strong>{cooldownSeconds} detik</strong>.
+                    Login terkunci sementara karena 5 kali salah memasukkan kata sandi. Mohon tunggu <strong>{cooldownSeconds} detik</strong>.
                   </span>
                 </div>
               )}
@@ -696,11 +685,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               <button
                 type="submit"
                 disabled={isLoading || cooldownSeconds > 0}
-                className={`w-full mt-2 py-3.5 px-4 text-white text-sm font-bold rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer active:scale-[0.98] ${
-                  isDark
-                    ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 shadow-blue-600/30'
-                    : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 shadow-blue-600/25'
-                }`}
+                className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[0.98] disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <>
@@ -714,7 +699,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   </>
                 ) : (
                   <>
-                    <span>Masuk ke Portal SIMAK</span>
+                    <span>Masuk</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -722,8 +707,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </form>
           ) : (
             /* FORM AKTIVASI AKUN / REGISTER (CLOSED WHITELIST OLEH BPH) */
-            <form onSubmit={handleRegister} className="space-y-3.5">
-              <div className="p-3 bg-blue-50/80 border border-blue-200/70 rounded-2xl">
+            <form onSubmit={handleRegister} className={`space-y-3.5 ${isDark ? '[&_label]:text-slate-300 [&_input]:bg-white [&_input]:text-slate-900' : ''}`}>
+              <div className="p-3 bg-blue-50 border border-blue-200/70 rounded-2xl">
                 <div className="flex items-start gap-2 text-blue-900 text-xs">
                   <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                   <div>
@@ -809,7 +794,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                      Buat Password Baru
+                      Buat kata sandi baru
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
@@ -847,50 +832,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           )}
 
           {/* Toggle Login / Register */}
-          <div className="mt-5 pt-4 border-t border-slate-800 text-center">
-            {!isRegisterMode ? (
-              <p className="text-xs text-slate-400">
-                Penerima beasiswa baru?{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRegisterMode(true);
-                    setErrorMessage('');
-                    setSuccessMessage('');
-                  }}
-                  className="font-bold text-cyan-400 hover:text-cyan-300 hover:underline cursor-pointer"
-                >
-                  Aktivasi Akun SIMAK
-                </button>
-              </p>
-            ) : (
-              <p className="text-xs text-slate-400">
-                Sudah memiliki akun terdaftar?{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRegisterMode(false);
-                    setErrorMessage('');
-                    setSuccessMessage('');
-                  }}
-                  className="font-bold text-cyan-400 hover:text-cyan-300 hover:underline cursor-pointer"
-                >
-                  Masuk Kembali
-                </button>
-              </p>
-            )}
+          <div className={`mt-6 border-t pt-5 text-center text-[13px] ${
+            isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'
+          }`}>
+            {isRegisterMode ? 'Sudah punya akun?' : 'Penerima beasiswa baru?'}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setIsRegisterMode(!isRegisterMode);
+                setErrorMessage('');
+                setSuccessMessage('');
+              }}
+              className={`font-bold hover:underline cursor-pointer ${isDark ? 'text-blue-300' : 'text-blue-700'}`}
+            >
+              {isRegisterMode ? 'Masuk kembali' : 'Aktivasi Akun SIMAK'}
+            </button>
           </div>
         </div>
-      </div>
+      </main>
 
-      {/* Footer Hak Cipta SIMAK GenBI & PD-Dev */}
-      <Footer showInstitution className={`border-t-0 bg-transparent py-4 transition-colors ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
+      <Footer showWhatsApp={false} className="text-white lg:py-7" />
 
-      {/* Modal Dialog Lupa PIN / Reset Password */}
+      {/* Modal Dialog Lupa kata sandi / Reset Password */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-2xl space-y-4 relative border border-slate-100 text-left">
-            <button
+        <SoftDialog label="Atur ulang kata sandi" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-2xl space-y-4 relative border border-slate-100 text-left text-slate-900">
+            <button data-dismiss
+              aria-label="Tutup"
               onClick={() => setShowForgotModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
             >
@@ -902,10 +870,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <KeyRound className="w-5 h-5" />
               </div>
               <h3 className="text-base font-black text-slate-900">
-                Atur Ulang PIN / Password
+                Atur ulang kata sandi
               </h3>
               <p className="text-xs text-slate-500">
-                Masukkan NPM atau alamat Email terdaftar Anda. Kami akan mengirimkan tautan pembuatan password baru.
+                Masukkan NPM atau alamat Email terdaftar Anda. Kami akan mengirimkan tautan untuk membuat kata sandi baru.
               </p>
             </div>
 
@@ -919,7 +887,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             {forgotError && forgotNeedsAdminHelp && (
               <a
                 href={`https://wa.me/${adminWaNumber}?text=${encodeURIComponent(
-                  `Halo Super Admin SIMAK GENBI, saya lupa PIN/password dan email reset sedang tidak bisa dikirim. Mohon bantuan reset akun saya${forgotInput.trim() ? ` (NPM/Email: ${forgotInput.trim()})` : ''}.`
+                  `Halo Super Admin SIMAK GENBI, saya lupa kata sandi dan email reset sedang tidak bisa dikirim. Mohon bantuan reset akun saya${forgotInput.trim() ? ` (NPM/Email: ${forgotInput.trim()})` : ''}.`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -979,11 +947,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </form>
             )}
           </div>
-        </div>
+        </SoftDialog>
       )}
 
-      {/* Pop-up / Banner Instalasi PWA 1-Klik Khas SIMAK GENBI */}
-      <PwaInstallBanner />
     </div>
   );
 };

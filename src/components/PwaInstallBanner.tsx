@@ -4,10 +4,11 @@ import { isRunningStandalone, subscribeInstallPrompt, triggerPwaInstall } from '
 
 interface PwaInstallBannerProps {
   className?: string;
+  compact?: boolean;
 }
 
-export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ className = '' }) => {
-  const [isVisible, setIsVisible] = useState(false);
+export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ className = '', compact = false }) => {
+  const [isVisible, setIsVisible] = useState(compact);
   const [isDismissed, setIsDismissed] = useState(() => {
     try {
       return sessionStorage.getItem('simak_pwa_banner_dismissed') === 'true';
@@ -72,6 +73,30 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ className = 
   // Jangan tampilkan jika belum waktunya (delay), sudah di-dismiss dalam sesi ini, atau sudah mode standalone
   if (!isVisible || isDismissed || isRunningStandalone()) {
     return null;
+  }
+
+  if (compact) {
+    return (
+      <div className={`max-w-sm px-6 text-center text-xs ${className}`}>
+        <button
+          type="button"
+          disabled={isInstalling || isInstalled}
+          onClick={handleInstallClick}
+          className="mx-auto flex items-center gap-2 py-2 font-semibold hover:underline cursor-pointer"
+        >
+          {isInstalled ? <CheckCircle2 size={16} /> : <Download size={16} />}
+          <span className="max-sm:sr-only">{isInstalled ? 'Aplikasi terpasang' : isInstalling ? 'Memasang…' : 'Instal aplikasi SIMAK'}</span>
+        </button>
+        {(showIosTip || showAndroidTip) && (
+          <p role="status" className="leading-relaxed max-sm:absolute max-sm:inset-x-4 max-sm:top-20 max-sm:z-20 max-sm:rounded-xl max-sm:bg-blue-950 max-sm:p-4">
+            {showIosTip
+              ? 'Ketuk Bagikan, lalu pilih Tambah ke Layar Utama.'
+              : 'Buka menu browser dan pilih Instal aplikasi jika tersedia.'}
+            <button type="button" className="ml-2 underline cursor-pointer" onClick={handleDismiss}>Tutup</button>
+          </p>
+        )}
+      </div>
+    );
   }
 
   return (

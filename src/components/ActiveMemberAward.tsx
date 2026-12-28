@@ -179,7 +179,7 @@ export function ActiveMemberAward({
       metrics[m.person][3] = shared.saved?.alfa?.[m.person] ?? 0;
     }
   return (
-    <section className="space-y-4 rounded-3xl border border-indigo-100 bg-white p-5 text-sm text-slate-800 shadow-sm">
+    <section className="mubes-panel space-y-4 rounded-3xl border border-indigo-100 bg-white p-5 text-sm text-slate-800 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-bold">Anggota Teraktif · {season}</h3>
         <button

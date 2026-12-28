@@ -101,7 +101,7 @@ export function AwardAgenda({
     'rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 disabled:opacity-50';
   return (
     <Shared.Provider value={{ saved, ready, refresh: () => void load() }}>
-      <section className="space-y-4 rounded-3xl border border-indigo-100 bg-white p-5 text-sm text-slate-900 shadow-sm">
+      <section className="mubes-panel space-y-4 rounded-3xl border border-indigo-100 bg-white p-5 text-sm text-slate-900 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-bold">
             Agenda penilaian bersama · {season}
