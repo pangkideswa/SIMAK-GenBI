@@ -1,3 +1,4 @@
+import { Footer } from '../components/Footer';
 import { useSimakTheme } from '../components/SimakTheme';
 import { SoftDialog } from '../components/SoftDialog';
 import { tiltHandlers } from '../components/tiltHandlers';
@@ -24,7 +25,6 @@ import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../lib/rate
 import { SatelliteLoader } from '../components/SatelliteLoader';
 import { LoginBackdrop } from '../components/LoginBackdrop';
 import './LoginPage.css';
-import { Footer } from '../components/Footer';
 import { PwaInstallBanner } from '../components/PwaInstallBanner';
 import type { Division, Role } from '../types/database';
 
@@ -542,7 +542,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <section className="login-intro text-center lg:text-left">
           <p className="text-[clamp(2rem,9vw,3rem)] font-extrabold leading-[1.04] tracking-[-.055em] lg:text-[clamp(5rem,7.8vw,7.5rem)]">
             <span className="lg:block">SIMAK</span>{' '}
-            <span className="text-cyan-300">GenBI</span><span className="text-red-400">.</span>
+            <span className="text-cyan-300">GenBI</span>
           </p>
           <p className="mx-auto mt-3 max-w-[390px] text-balance text-sm font-medium leading-relaxed text-blue-50 lg:mx-0 lg:mt-6 lg:text-xl">
             Sistem Informasi Manajemen &amp; Keaktifan GenBI
@@ -638,7 +638,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                       setShowForgotModal(true);
                     }}
                     className={`text-xs font-semibold hover:underline cursor-pointer ${
-                      isDark ? 'text-cyan-400 hover:text-cyan-300' : 'text-blue-600 hover:text-blue-700'
+                      isDark ? 'text-cyan-400 hover:text-cyan-300' : 'text-blue-700 hover:text-blue-800'
                     }`}
                   >
                     Lupa kata sandi?
@@ -674,8 +674,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </div>
 
               {cooldownSeconds > 0 && (
-                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-rose-400" />
+                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0" />
                   <span>
                     Login terkunci sementara karena 5 kali salah memasukkan kata sandi. Mohon tunggu <strong>{cooldownSeconds} detik</strong>.
                   </span>
@@ -707,7 +707,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </form>
           ) : (
             /* FORM AKTIVASI AKUN / REGISTER (CLOSED WHITELIST OLEH BPH) */
-            <form onSubmit={handleRegister} className={`space-y-3.5 ${isDark ? '[&_label]:text-slate-300 [&_input]:bg-white [&_input]:text-slate-900' : ''}`}>
+            <form onSubmit={handleRegister} className={`space-y-3.5 ${isDark ? '[&_label]:text-slate-300' : ''}`}>
               <div className="p-3 bg-blue-50 border border-blue-200/70 rounded-2xl">
                 <div className="flex items-start gap-2 text-blue-900 text-xs">
                   <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
@@ -723,7 +723,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   NPM Anggota
                 </label>
                 <div className="flex gap-2">
-                  <div className="relative flex-1">
+                  <div className="relative min-w-0 flex-1">
                     <IdCard className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                     <input
                       type="text"
@@ -851,7 +851,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         </div>
       </main>
 
-      <Footer showWhatsApp={false} className="text-white lg:py-7" />
+      <Footer showWhatsApp={false} className="text-blue-100 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:py-7" />
 
       {/* Modal Dialog Lupa kata sandi / Reset Password */}
       {showForgotModal && (
@@ -891,7 +891,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer flex items-center justify-center gap-1.5 no-underline"
+                className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer flex items-center justify-center gap-1.5 no-underline"
               >
                 <MessageCircle className="w-4 h-4" />
                 Hubungi Super Admin via WhatsApp

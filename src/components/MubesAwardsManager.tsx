@@ -272,7 +272,7 @@ const AwardsContent: React.FC<MubesAwardsManagerProps> = ({
                   type="button"
                   onClick={() => setShowPublishMenu((prev) => !prev)}
                   disabled={isTogglingPublish}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-2xl text-xs font-bold transition shadow-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-2xl text-xs font-bold transition shadow-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 bg-emerald-700 hover:bg-emerald-800 text-white"
                 >
                   {isTogglingPublish ? (
                     <span className="flex items-center gap-1.5">

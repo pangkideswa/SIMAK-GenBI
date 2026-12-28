@@ -172,7 +172,7 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ className = 
               <button
                 onClick={handleInstallClick}
                 disabled={isInstalling}
-                className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-600/40 transition-all cursor-pointer"
+                className="flex-1 py-3 px-4 rounded-xl soft-primary active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-600/40 transition-all cursor-pointer"
               >
                 <Smartphone className="w-4 h-4" />
                 <span>{isInstalling ? 'Memasang Aplikasi...' : 'INSTAL APLIKASI'}</span>

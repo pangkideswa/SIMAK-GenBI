@@ -224,7 +224,7 @@ const AwardsContent: React.FC<MubesAwardsMemberViewProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmittingVote || !selectedBphNpm}
-                    className="w-full sm:w-auto px-6 py-3 bg-blue-500 hover:bg-blue-400 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer disabled:opacity-50"
+                    className="w-full sm:w-auto px-6 py-3 soft-primary text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer disabled:opacity-50"
                   >
                     {isSubmittingVote ? 'Mengirim Suara...' : 'Kirim Suara Rahasia (Kunci Pilihan)'}
                   </button>

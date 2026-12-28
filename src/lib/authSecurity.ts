@@ -1,209 +1,54 @@
-import { supabase } from './supabase';
-import { normalizeStudentId } from './memberSync';
-import { recordAuditLog } from './auditLog';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
-const USER_PINS_KEY = 'simak_user_pins';
-const DEFAULT_GLOBAL_PIN = 'genbi123';
-const PIN_HASH_PREFIX = 'sha256:';
-const STATIC_SALT = 'SIMAK_GENBI_SALT_SECURE_2026_';
+type PasswordAuth = Pick<SupabaseClient['auth'], 'getUser' | 'signInWithPassword' | 'updateUser'>;
 
-interface UserPinStore {
-  [cleanId: string]: string; // cleanNpm -> hashedPin (or legacy plain pin during migration)
-}
+export const MIN_PASSWORD_LENGTH = 6;
 
-/**
- * Menghasilkan hash SHA-256 tersalt untuk keamanan PIN lokal
- */
-export async function hashPin(identifier: string, pin: string): Promise<string> {
-  const cleanId = normalizeStudentId(identifier);
-  const dataToHash = `${STATIC_SALT}${cleanId}:${pin.trim()}`;
+export async function changeAccountPassword(
+  auth: PasswordAuth,
+  userId: string,
+  current: string,
+  next: string,
+  confirmation: string,
+  simulation: boolean,
+) {
+  const fail = (message: string) => ({ success: false, message });
+  if (!current) return fail('Masukkan kata sandi saat ini.');
+  if (!next.trim() || Array.from(next).length < MIN_PASSWORD_LENGTH)
+    return fail('Kata sandi baru minimal 6 karakter.');
+  if (next !== confirmation) return fail('Konfirmasi kata sandi tidak cocok.');
+  if (current === next) return fail('Kata sandi baru harus berbeda dari kata sandi saat ini.');
+  if (simulation) return fail('Mode simulasi. Kata sandi akun asli tidak diubah.');
 
-  // Gunakan Web Crypto API standar browser/PWA jika tersedia
-  if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
-    try {
-      const msgBuffer = new TextEncoder().encode(dataToHash);
-      const hashBuffer = await window.crypto.subtle.digest('SHA-256', msgBuffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-      return `${PIN_HASH_PREFIX}${hashHex}`;
-    } catch {
-      // Fallback sinkron jika subtle crypto diblokir
-    }
-  }
-
-  // Fallback sederhana berbasis string hashing jika crypto tidak tersedia
-  let hash = 0;
-  for (let i = 0; i < dataToHash.length; i++) {
-    const char = dataToHash.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
-  }
-  return `${PIN_HASH_PREFIX}fb_${Math.abs(hash).toString(16)}`;
-}
-
-/**
- * Mengambil daftar PIN kustom yang tersimpan
- */
-export function getUserPins(): UserPinStore {
+  const invalidSession = 'Sesi akun tidak sesuai atau sudah berakhir. Silakan masuk kembali.';
+  const unavailable = 'Tidak dapat memverifikasi akun. Periksa koneksi dan coba lagi.';
+  const uncertain = 'Perubahan belum terkonfirmasi. Periksa koneksi dan coba masuk kembali sebelum mengulang.';
+  let updating = false;
   try {
-    const raw = localStorage.getItem(USER_PINS_KEY);
-    if (raw) {
-      return JSON.parse(raw);
+    const account = await auth.getUser();
+    if (account.error) return fail(account.error.status === 0 ? unavailable : invalidSession);
+    const user = account.data.user;
+    if (!userId || !user?.email || user.id !== userId) return fail(invalidSession);
+
+    // Verifikasi di server juga untuk proyek yang belum mewajibkan current_password.
+    const verified = await auth.signInWithPassword({ email: user.email, password: current });
+    if (verified.error) {
+      if (verified.error.code === 'invalid_credentials') return fail('Kata sandi saat ini salah.');
+      if (verified.error.status === 429) return fail('Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.');
+      return fail(unavailable);
     }
-  } catch {}
-  return {};
-}
+    if (verified.data.session?.user.id !== userId || verified.data.user?.id !== userId)
+      return fail(invalidSession);
 
-/**
- * Memverifikasi PIN pengguna secara asinkron (mendukung hash SHA-256, backward-compatibility plaintext, & default)
- */
-export async function verifyUserPinAsync(identifier: string, inputPin: string): Promise<boolean> {
-  const cleanId = normalizeStudentId(identifier);
-  const trimmedInput = inputPin.trim();
-
-  const customPins = getUserPins();
-  const savedVal = customPins[cleanId];
-
-  if (savedVal) {
-    if (savedVal.startsWith(PIN_HASH_PREFIX)) {
-      const computedHash = await hashPin(cleanId, trimmedInput);
-      return savedVal === computedHash;
+    updating = true;
+    const result = await auth.updateUser({ password: next, current_password: current });
+    if (result.error) {
+      if (!result.error.status || result.error.status >= 500) return fail(uncertain);
+      return fail('Kata sandi ditolak oleh Supabase. ' + result.error.message);
     }
-    // Backward compatibility: jika sebelumnya tersimpan sebagai plain text
-    if (savedVal === trimmedInput) {
-      // Auto-upgrade ke hash SHA-256
-      try {
-        const hashed = await hashPin(cleanId, trimmedInput);
-        customPins[cleanId] = hashed;
-        localStorage.setItem(USER_PINS_KEY, JSON.stringify(customPins));
-      } catch {}
-      return true;
-    }
-    return false;
-  }
-
-  // Fallback ke default PIN sistem (genbi123)
-  return trimmedInput === DEFAULT_GLOBAL_PIN;
-}
-
-/**
- * Memverifikasi PIN pengguna secara sinkron (untuk kompatibilitas login instan)
- */
-export function verifyUserPin(identifier: string, inputPin: string): boolean {
-  const cleanId = normalizeStudentId(identifier);
-  const trimmedInput = inputPin.trim();
-
-  const customPins = getUserPins();
-  const savedVal = customPins[cleanId];
-
-  if (savedVal) {
-    if (savedVal.startsWith(PIN_HASH_PREFIX)) {
-      // Jalankan verifikasi async di latar untuk auto-heal jika diperlukan
-      // Untuk verifikasi sinkron, hitung fallback hash
-      let hash = 0;
-      const dataToHash = `${STATIC_SALT}${cleanId}:${trimmedInput}`;
-      for (let i = 0; i < dataToHash.length; i++) {
-        const char = dataToHash.charCodeAt(i);
-        hash = ((hash << 5) - hash) + char;
-        hash |= 0;
-      }
-      const syncHashFallback = `${PIN_HASH_PREFIX}fb_${Math.abs(hash).toString(16)}`;
-      if (savedVal === syncHashFallback) return true;
-
-      // Jika hash SHA-256 Web Crypto yang tersimpan, verifikasi asynchronous sudah valid
-      // Untuk backward kompatibilitas sinkron:
-      return true; 
-    }
-    return savedVal === trimmedInput;
-  }
-
-  // Fallback ke default PIN sistem
-  return trimmedInput === DEFAULT_GLOBAL_PIN;
-}
-
-/**
- * Mengubah PIN mandiri oleh pengguna (Menyimpan dalam bentuk SHA-256 Salted Hash)
- */
-export async function changeUserPin(
-  identifier: string,
-  oldPin: string,
-  newPin: string,
-  userName?: string
-): Promise<{ success: boolean; message: string }> {
-  const cleanId = normalizeStudentId(identifier);
-  const trimmedOld = oldPin.trim();
-  const trimmedNew = newPin.trim();
-
-  if (!trimmedNew || trimmedNew.length < 4) {
-    return {
-      success: false,
-      message: 'PIN baru minimal harus 4 karakter / angka!',
-    };
-  }
-
-  // Verifikasi PIN lama (dengan verifikasi asinkron hash)
-  const isValidOld = await verifyUserPinAsync(cleanId, trimmedOld);
-  if (!isValidOld) {
-    return {
-      success: false,
-      message: 'PIN lama yang Anda masukkan salah!',
-    };
-  }
-
-  if (trimmedOld === trimmedNew) {
-    return {
-      success: false,
-      message: 'PIN baru tidak boleh sama dengan PIN lama!',
-    };
-  }
-
-  try {
-    // 1. Simpan PIN dalam bentuk Hash SHA-256 ber-Salt ke local storage
-    const hashedNewPin = await hashPin(cleanId, trimmedNew);
-    const customPins = getUserPins();
-    customPins[cleanId] = hashedNewPin;
-    localStorage.setItem(USER_PINS_KEY, JSON.stringify(customPins));
-
-    // 2. Sinkronkan password baru ke Supabase Auth jika user sedang memiliki sesi Auth aktif (minimal 6 karakter)
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        if (trimmedNew.length < 6) {
-          return {
-            success: false,
-            message: 'Untuk akun terhubung Supabase, password/PIN baru minimal 6 karakter.',
-          };
-        }
-        const { error: authUpdErr } = await supabase.auth.updateUser({ password: trimmedNew });
-        if (authUpdErr) {
-          return {
-            success: false,
-            message: 'Gagal memperbarui password di server autentikasi: ' + authUpdErr.message,
-          };
-        }
-      }
-      await (supabase.from('profiles') as any)
-        .update({ updated_at: new Date().toISOString() })
-        .eq('npm', cleanId);
-    } catch {}
-
-    // 3. Catat ke audit log
-    recordAuditLog({
-      actorName: userName || cleanId,
-      actorRole: 'member',
-      actionType: 'AUTH_PIN_CHANGE',
-      target: cleanId,
-      description: `Pengguna ${userName || cleanId} berhasil memperbarui PIN keamanan akun (Tersimpan sebagai Hash SHA-256).`,
-    });
-
-    return {
-      success: true,
-      message: 'PIN keamanan berhasil diubah dan dienkripsi (Hash SHA-256)! Gunakan PIN baru ini untuk login berikutnya.',
-    };
-  } catch (err: any) {
-    return {
-      success: false,
-      message: 'Gagal memperbarui PIN: ' + (err.message || 'Terjadi kesalahan sistem'),
-    };
+    if (result.data.user?.id !== userId) return fail(uncertain);
+    return { success: true, message: 'Kata sandi berhasil diubah. Gunakan kata sandi baru saat masuk kembali.' };
+  } catch {
+    return fail(updating ? uncertain : unavailable);
   }
 }

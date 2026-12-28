@@ -3260,7 +3260,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               onClick={() => setActiveTab('mubes-awards')}
               className={`flex-1 min-w-[150px] py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'mubes-awards'
-                  ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/20'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                   : 'text-amber-800 bg-amber-50 hover:bg-amber-100'
               }`}
             >
@@ -3497,7 +3497,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <button
                       type="button"
                       onClick={() => openDirectIzinModal()}
-                      className="self-start sm:self-center px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                      className="self-start sm:self-center px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
                       title="Izinkan anggota yang berhalangan hadir secara langsung tanpa pengajuan mandiri"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
@@ -3631,7 +3631,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               className={`px-4 py-2 rounded-xl text-xs font-black shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-[0.98] ${
                                 isDelegasi
                                   ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 hover:from-amber-500 hover:to-yellow-600 shadow-amber-500/20'
-                                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                  : 'bg-emerald-700 hover:bg-emerald-800 text-white'
                               }`}
                             >
                               {isDelegasi ? <Award className="w-3.5 h-3.5" /> : <CheckCircle className="w-3.5 h-3.5" />}
@@ -3707,7 +3707,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                     <button
                       onClick={handleExportLPJExcel}
-                      className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                       title="Export Workbook Excel (.xlsx) 4 Sheet sesuai Template BPH"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -3964,7 +3964,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <TiedPodium members={scopedEvaluations} onReport={canPrintMemberReport ? openMemberReport : undefined} />
               ) : scopedEvaluations.length >= 3 && (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end pt-2">
+                  <div className="soft-podium grid grid-cols-1 md:grid-cols-3 gap-4 items-end pt-2">
                     {/* JUARA 2 (PERAK) - Kiri */}
                     {scopedEvaluations[1] && (() => {
                       const p1 = sanitizeMemberIdentity(scopedEvaluations[1]);
@@ -4337,7 +4337,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 {!isKadiv && <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
                   <button
                     onClick={() => setShowImportCsvModal(true)}
-                    className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition cursor-pointer"
                     title="Import data banyak anggota sekaligus via file atau teks CSV"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
@@ -5369,7 +5369,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onClick={() => setDirectIzinStatus('izin')}
                     className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                       directIzinStatus === 'izin'
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -5429,7 +5429,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmittingDirectIzin || events.length === 0}
-                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {isSubmittingDirectIzin ? 'Menyimpan...' : 'Izinkan Langsung'}
                 </button>
@@ -6079,7 +6079,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <button
                   type="submit"
                   disabled={isSavingBonus}
-                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-60"
+                  className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-60"
                 >
                   {isSavingBonus ? 'Menyimpan...' : 'Simpan Nilai'}
                 </button>

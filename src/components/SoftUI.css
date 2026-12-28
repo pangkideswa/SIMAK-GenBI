@@ -8,10 +8,10 @@
   --ui-focus: #155dfc;
   --ui-light: #ffffffeb;
   --ui-shade: #92a6c659;
-  --ui-primary: linear-gradient(#297aff, #155dfc 45%, #0744c5);
+  --ui-primary: linear-gradient(#1862db, #104ed1 45%, #0744c5);
 }
 
-[data-ui-theme="dark"], [data-soft-ui="dark"] {
+[data-ui-theme="dark"], [data-soft-ui="dark"], [data-dashboard][data-ui-theme="dark"] ~ .soft-notice {
   --ui-face: linear-gradient(140deg, #1c304e, #101d34);
   --ui-muted: #b8cbe7;
   --ui-text: #f3f7ff;
@@ -23,7 +23,7 @@
 }
 
 /* Resolve shadows within the nearest themed surface. */
-:root, [data-ui-theme], [data-soft-ui] {
+:root, [data-ui-theme], [data-soft-ui], .soft-notice {
   --ui-raised: inset 1px 1px 2px var(--ui-light), 4px 6px 14px var(--ui-shade), -2px -2px 6px var(--ui-light);
   --ui-inset: inset 3px 3px 7px var(--ui-shade), inset -3px -3px 7px var(--ui-light);
 }
@@ -58,7 +58,7 @@
     box-shadow: var(--ui-raised);
   }
   .soft-dialog:not(.soft-print) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),textarea,select),
-  [data-dashboard] main :is(input[type=search],input[type=text],select,textarea) {
+  [data-dashboard] main :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden],[type=submit],[type=button]),select,textarea) {
     border: 1px solid var(--ui-edge);
     color: var(--ui-text);
     background-color: var(--ui-field);
@@ -66,7 +66,7 @@
     border-radius: 12px;
     min-height: 40px;
   }
-  .soft-dialog :is(input,textarea)::placeholder { color: var(--ui-muted); }
+  :is(.soft-dialog,[data-dashboard] main,.login-panel) :is(input,textarea)::placeholder { color: var(--ui-muted); }
   :is(.soft-dialog,[data-dashboard]) :is(input,select,textarea):focus,
   :is(.soft-dialog,[data-dashboard]) :is(button,a):focus-visible {
     outline: 2px solid var(--ui-focus);
@@ -116,7 +116,7 @@
     :is(.text-slate-600,.text-slate-500,.text-slate-400) { color: var(--ui-muted); }
     .text-blue-600, .text-blue-700 { color: #84bdff; }
     .text-emerald-600, .text-emerald-700 { color: #57e2b6; }
-    .text-indigo-600, .text-indigo-700, .text-indigo-900 { color: #b8bdff; }
+    .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900 { color: #b8bdff; }
     .text-amber-600, .text-amber-800 { color: #ffd17e; }
     :is(.bg-blue-50,.bg-blue-100,.bg-blue-50\/80,.bg-blue-50\/60,.bg-blue-50\/70,.bg-blue-50\/90) { background-color: #153862; color: #b4daff; }
     :is(.bg-amber-50,.bg-amber-100,.bg-amber-50\/70,.bg-amber-50\/80) { background-color: #493420; color: #ffe3ab; }
@@ -128,10 +128,10 @@
     :is(.bg-emerald-50,.bg-emerald-100,.bg-emerald-50\/70) { background-color: #103e3c; color: #94f1d0; }
     :is(.bg-rose-50,.bg-rose-100,.bg-rose-50\/70) { background-color: #492638; color: #ffbdce; }
     :is(.bg-indigo-50,.bg-indigo-100,.bg-purple-50,.bg-purple-100) { background-color: #2c325b; color: #cdd1ff; }
-    :is(.text-rose-900,.text-rose-700,.text-rose-600) { color: #ffb0c1; }
-    :is(.text-emerald-900,.text-emerald-800) { color: #a2eed0; }
+    :is(.text-red-700,.text-rose-900,.text-rose-800,.text-rose-700,.text-rose-600) { color: #ffb0c1; }
+    :is(.text-emerald-950,.text-emerald-900,.text-emerald-800) { color: #a2eed0; }
     :is(.text-blue-900,.text-blue-800) { color: #b4daff; }
-    :is(.text-amber-900,.text-amber-700) { color: #ffe3ab; }
+    :is(.text-amber-950,.text-amber-900,.text-amber-700) { color: #ffe3ab; }
     tr:hover, button.bg-slate-100:hover { background-color: #213d60; }
 
   }
@@ -153,4 +153,59 @@
 @media (prefers-reduced-motion: reduce) {
   :is([data-dashboard],[data-soft-ui]) :is(.animate-pulse,.animate-ping,.animate-bounce,.animate-in) { animation: none; }
   :is([data-dashboard],[data-soft-ui]) :is(button,a) { transition: none; }
+}
+
+@media screen {
+  .soft-notice, .soft-rank, .soft-ties, .soft-podium > div,
+  .mubes-panel .rounded-2xl.bg-white {
+    background: var(--ui-face);
+    color: var(--ui-text);
+    border-color: var(--ui-edge);
+    box-shadow: var(--ui-raised);
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .soft-ties, .soft-podium > .order-1 { border-color: #d99a26; }
+  .soft-notice .soft-muted, .soft-rank p { color: var(--ui-muted); }
+  .soft-secondary, .mubes-panel button.bg-white:enabled {
+    background: var(--ui-face);
+    color: var(--ui-focus);
+    box-shadow: var(--ui-raised);
+    border-color: var(--ui-edge);
+  }
+  .soft-primary, .mubes-panel button:is(.bg-indigo-600,.bg-indigo-700):enabled {
+    background: var(--ui-primary);
+    color: white;
+    box-shadow: inset 0 2px 3px #ffffff45, inset 0 -2px 4px #00257959, 0 4px 9px #064bc73d;
+  }
+  :is(.soft-primary,.soft-secondary,.mubes-panel button):enabled { cursor: pointer; }
+  :is(.soft-primary,.soft-secondary,.mubes-panel button):enabled:active { box-shadow: var(--ui-inset); }
+  .soft-notice button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
+  .mubes-panel button:disabled,
+  [data-soft-ui] .login-panel form button:disabled,
+  .soft-dialog:not(.soft-print) button[type=submit]:disabled {
+    opacity: 1;
+    cursor: not-allowed;
+    background: var(--ui-field);
+    color: var(--ui-muted);
+    box-shadow: var(--ui-inset);
+    border: 1px dashed var(--ui-muted);
+  }
+  .mubes-panel { min-width: 0; overflow-wrap: anywhere; }
+  .mubes-panel :is(details,fieldset,form) { min-inline-size: 0; }
+  .mubes-panel input:is([type=checkbox],[type=radio]) { accent-color: var(--ui-focus); }
+  .mubes-panel input[type=date] { max-width: 100%; }
+  [data-ui-theme="dark"] { --field-scheme: dark; }
+  [data-ui-theme="light"] { --field-scheme: light; }
+  [data-dashboard] :is(input[type=date],input[type=time],input[type=number],select) {
+    color-scheme: var(--field-scheme);
+  }
+  /* Preserve the original ink on artwork, dark banners and printed content. */
+  @scope ([data-ui-theme="light"],[data-soft-ui="light"])
+    to ([data-ui-theme="dark"],[data-id-card],.soft-print,.dashboard-banner,.dashboard-header,[data-qr],.text-white,.bg-slate-900,.bg-slate-950,.from-slate-900,.from-blue-900,.from-indigo-950) {
+    :is(main,.soft-dialog) :is(.text-slate-400,.text-slate-500) { color: var(--ui-muted); }
+    :is(.dashboard-stats,.dashboard-surface,.member-agenda,.mubes-panel,.soft-podium) .text-emerald-600 { color: #006348; }
+    :is(.dashboard-stats,.dashboard-surface,.member-agenda,.mubes-panel,.soft-podium) .text-amber-600 { color: #894200; }
+    :is(.dashboard-stats,.dashboard-surface,.member-agenda,.mubes-panel,.soft-podium) .text-blue-600 { color: #1048af; }
+  }
 }

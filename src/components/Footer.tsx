@@ -34,14 +34,14 @@ export const Footer: React.FC<FooterProps> = ({
   return (
     <>
       <footer className={`w-full py-4 px-4 sm:px-6 mt-auto select-none ${className}`}>
-        <div className="max-w-7xl mx-auto text-center space-y-1 text-[10px] sm:text-[11px] font-medium opacity-70 leading-relaxed min-w-0">
+        <div className="max-w-7xl mx-auto text-center space-y-1 text-[11px] sm:text-xs font-medium leading-relaxed min-w-0">
           {showInstitution && (
             <p className="text-[9px] sm:text-xs font-black tracking-normal sm:tracking-widest uppercase opacity-85 whitespace-nowrap overflow-hidden text-ellipsis">
               GENBI KOMISARIAT UNIVERSITAS MAJALENGKA
             </p>
           )}
           <p>
-            &copy; 2026 SIMAK GenBI &mdash; All Rights Reserved
+            ©2026 SIMAK GenBI. All Rights Reserved
           </p>
         </div>
       </footer>

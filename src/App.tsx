@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect, type FormEvent } from 'react';
 import { DocumentVerificationView } from './components/DocumentVerificationView';
 import { SatelliteLoader } from './components/SatelliteLoader';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
+import './components/SoftUI.css';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { supabase } from './lib/supabase';
 import { purgeSuperAdminFromCache, sanitizeMemberIdentity } from './lib/attendanceSync';

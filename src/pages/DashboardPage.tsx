@@ -56,7 +56,9 @@ import { resolveUserJabatan } from '../lib/roleMaster';
 import { uploadProofToGDrive } from '../lib/gdrive';
 import { normalizeStudentId, syncMemberUpdate } from '../lib/memberSync';
 import { formatDateTimeWIB } from '../lib/dateUtils';
-import { changeUserPin } from '../lib/authSecurity';
+import { recordAuditLog } from '../lib/auditLog';
+import { Simulation } from '../components/AwardSession';
+import { changeAccountPassword, MIN_PASSWORD_LENGTH } from '../lib/authSecurity';
 import { Footer } from '../components/Footer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
 import { PaginationControls } from '../components/PaginationControls';
@@ -632,7 +634,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   // Pop-up Notifikasi Berhasil Presensi & Sinkronisasi Leaderboard
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-  // Form Ubah Password / PIN Mandiri State
+  // State formulir kata sandi
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -2050,41 +2052,38 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setIsCameraStarting(false);
   };
 
-  // Update Password / PIN Mandiri Anggota
-  const handleUpdatePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPassword || newPassword.length < 4) {
-      showToast('PIN / Password baru minimal 4 karakter!', 'warning');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      showToast('Konfirmasi PIN baru tidak cocok dengan PIN baru!', 'warning');
-      return;
-    }
-
-    setIsUpdatingPassword(true);
-    const cleanId = normalizeStudentId(user.npm || user.nim);
-
-    try {
-      const res = await changeUserPin(
-        cleanId,
-        oldPassword || 'genbi123',
-        newPassword,
-        user.fullName
-      );
-
-      if (!res.success) {
-        showToast(res.message, 'error');
-        return;
-      }
-
-      showToast(res.message, 'success');
+  const isSimulation = React.useContext(Simulation) !== null;
+  useEffect(() => {
+    if (!showProfileModal || !showPasswordForm) {
       setOldPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setShowPasswordText(false);
+      if (!showProfileModal) setShowPasswordForm(false);
+    }
+  }, [showProfileModal, showPasswordForm, user.id]);
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isUpdatingPassword) return;
+    setIsUpdatingPassword(true);
+    try {
+      const result = await changeAccountPassword(
+        supabase.auth, user.id, oldPassword, newPassword, confirmPassword, isSimulation
+      );
+      if (!result.success) {
+        showToast(result.message, isSimulation ? 'info' : 'error');
+        return;
+      }
+      recordAuditLog({
+        actorName: user.fullName,
+        actorRole: user.role,
+        actionType: 'AUTH_PIN_CHANGE',
+        target: normalizeStudentId(user.npm || user.nim),
+        description: 'Kata sandi akun diperbarui melalui Supabase Auth.',
+      });
       setShowPasswordForm(false);
-    } catch (err: any) {
-      showToast('Gagal memperbarui PIN: ' + (err.message || 'Terjadi kesalahan'), 'error');
+      showToast(result.message, 'success');
     } finally {
       setIsUpdatingPassword(false);
     }
@@ -3121,7 +3120,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {resolveUserJabatan(profile)}
               </span>
             ) : profile.role === 'kadiv' ? (
-              <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-xs">
+              <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-xs">
                 Kadiv {profile.division}
               </span>
             ) : (
@@ -3509,7 +3508,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     }}
                     className={`flex-1 max-md:min-h-11 min-w-[115px] py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer relative ${
                       activeTab === 'mubes-awards'
-                        ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/20'
+                        ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                         : 'text-amber-800 bg-amber-50 hover:bg-amber-100'
                     }`}
                   >
@@ -3900,7 +3899,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         if (divisionMembers.length < 3) return null;
                         const topThree = divisionMembers.slice().sort(compareEvaluationRanking).slice(0, 3);
                         return (
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="soft-podium grid grid-cols-1 sm:grid-cols-3 gap-3">
                             {/* Juara 2 (Perak) */}
                             <div className="order-2 sm:order-1 p-3.5 rounded-2xl bg-white/95 border border-slate-200 shadow-xs flex flex-col justify-between relative overflow-hidden">
                               <div className="flex items-center justify-between mb-2">
@@ -5259,53 +5258,63 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </form>
 
-            {/* Bagian Ubah Password / PIN Mandiri */}
+            {/* Ubah kata sandi */}
             <div className="pt-3 border-t border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <KeyRound className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Keamanan Akun (Password / PIN)</span>
+                  <span>Keamanan akun</span>
                 </div>
                 <button
                   type="button"
+                  aria-expanded={showPasswordForm}
                   onClick={() => setShowPasswordForm(!showPasswordForm)}
                   className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                 >
-                  {showPasswordForm ? 'Sembunyikan' : 'Ganti Password'}
+                  {showPasswordForm ? 'Sembunyikan' : 'Ganti kata sandi'}
                 </button>
               </div>
 
               {showPasswordForm && (
                 <form onSubmit={handleUpdatePassword} className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5 animate-in fade-in">
+                  {isSimulation && (
+                    <p className="text-xs text-slate-600">Simulasi saja. Gunakan data contoh. Kata sandi akun asli tidak akan diubah.</p>
+                  )}
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-600 uppercase">
-                      PIN / Password Saat Ini
+                    <label htmlFor="oldPassword" className="block text-xs font-semibold text-slate-700">
+                      Kata sandi saat ini
                     </label>
                     <input
                       type="password"
+                      id="oldPassword"
+                      required
+                      autoComplete="current-password"
                       value={oldPassword}
                       onChange={(e) => setOldPassword(e.target.value)}
-                      placeholder="Masukkan PIN saat ini (default: genbi123)..."
+                      placeholder="Kata sandi saat ini"
                       className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/30 font-medium"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-600 uppercase">
-                      PIN / Password Baru (Min. 4 Karakter)
+                    <label htmlFor="newPassword" className="block text-xs font-semibold text-slate-700">
+                      Kata sandi baru (minimal 6 karakter)
                     </label>
                     <div className="relative">
                       <input
                         type={showPasswordText ? 'text' : 'password'}
                         required
-                        minLength={4}
+                        minLength={MIN_PASSWORD_LENGTH}
+                        id="newPassword"
+                        autoComplete="new-password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Masukkan PIN baru..."
+                        placeholder="Kata sandi baru"
                         className="w-full px-3 py-2 pr-9 text-xs border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/30 font-medium"
                       />
                       <button
                         type="button"
+                        aria-label={showPasswordText ? "Sembunyikan kata sandi baru" : "Tampilkan kata sandi baru"}
                         onClick={() => setShowPasswordText(!showPasswordText)}
                         className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                       >
@@ -5315,16 +5324,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-600 uppercase">
-                      Ulangi PIN Baru
+                    <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-700">
+                      Konfirmasi kata sandi
                     </label>
                     <input
                       type={showPasswordText ? 'text' : 'password'}
                       required
-                      minLength={4}
+                      minLength={MIN_PASSWORD_LENGTH}
+                      id="confirmPassword"
+                      autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Konfirmasi PIN baru..."
+                      placeholder="Ulangi kata sandi baru"
                       className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/30 font-medium"
                     />
                   </div>
@@ -5334,7 +5345,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     disabled={isUpdatingPassword}
                     className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition cursor-pointer disabled:opacity-60"
                   >
-                    {isUpdatingPassword ? 'Memperbarui...' : 'Simpan PIN Baru'}
+                    {isUpdatingPassword ? 'Memperbarui...' : isSimulation ? 'Uji formulir' : 'Simpan kata sandi baru'}
                   </button>
                 </form>
               )}
