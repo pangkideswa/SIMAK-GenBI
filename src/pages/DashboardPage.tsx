@@ -1,3 +1,4 @@
+import { MemberPhoto, useProfilePhotos } from '../components/ProfilePhotos';
 import { TiedPodium } from '../components/TiedPodium';
 import { ThemeToggle, useSimakTheme } from '../components/SimakTheme';
 import { SoftToast } from '../components/SoftToast';
@@ -278,7 +279,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     semester?: number | null;
     penerimaan?: number | null;
     bio?: string | null;
-    avatarUrl?: string | null;
   }>({
     id: user.id,
     npm: currentNpm,
@@ -326,13 +326,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       } catch {}
       return null;
     })(),
-    avatarUrl: (() => {
-      try {
-        return localStorage.getItem('simak_avatar_' + user.id) || null;
-      } catch {
-        return null;
-      }
-    })(),
   });
 
   const [events, setEvents] = useState<EventType[]>(
@@ -378,13 +371,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       full_name: user.fullName,
       division: user.division as any,
       role: user.role,
-      avatar_url: (() => {
-        try {
-          return localStorage.getItem('simak_avatar_' + user.id) || null;
-        } catch {
-          return null;
-        }
-      })(),
       total_points: 0,
       total_hadir: 0,
       total_izin: 0,
@@ -730,173 +716,32 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     });
   };
 
-  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const isSimulation = React.useContext(Simulation) !== null;
+  const { lookup, save } = useProfilePhotos();
+  const hasPhoto = !!lookup(profile);
 
+  const changePhoto = async (file: File | null) => {
+    if (isUploadingAvatar) return;
+    if (isSimulation || user.id.startsWith('demo-') || user.id.startsWith('simulasi-')) {
+      showToast('Foto akun asli tidak dapat diubah dalam simulasi.', 'info');
+      return;
+    }
+    if (!file && !confirm('Apakah Anda yakin ingin menghapus foto profil ini?')) return;
     setIsUploadingAvatar(true);
     try {
-      const base64Avatar = await processProfileImage(file);
-      const cleanNpm = normalizeStudentId(profile.npm || profile.nim || user.npm || user.nim || '');
-
-      // 1. Simpan langsung ke cache lokal agar ID Card & Leaderboard langsung menampilkan foto tanpa delay
-      try {
-        localStorage.setItem('simak_avatar_' + user.id, base64Avatar);
-        if (cleanNpm) {
-          localStorage.setItem('simak_avatar_' + cleanNpm, base64Avatar);
-        }
-      } catch {}
-
-      setProfile((prev) => ({
-        ...prev,
-        avatarUrl: base64Avatar,
-      }));
-
-      // 2. Sinkronisasi ke Supabase
-      let finalUrl = base64Avatar;
-      if (!user.id.startsWith('demo-')) {
-        try {
-          const response = await fetch(base64Avatar);
-          const blob = await response.blob();
-          const fileName = `avatar_${cleanNpm || user.id}_${Date.now()}.jpg`;
-
-          const { error: storageError } = await supabase.storage
-            .from('avatars')
-            .upload(fileName, blob, {
-              contentType: 'image/jpeg',
-              upsert: true,
-            });
-
-          if (!storageError) {
-            const { data: publicData } = supabase.storage
-              .from('avatars')
-              .getPublicUrl(fileName);
-            if (publicData?.publicUrl) {
-              finalUrl = publicData.publicUrl;
-              try {
-                localStorage.setItem('simak_avatar_' + user.id, finalUrl);
-                if (cleanNpm) localStorage.setItem('simak_avatar_' + cleanNpm, finalUrl);
-              } catch {}
-              setProfile((prev) => ({
-                ...prev,
-                avatarUrl: finalUrl,
-              }));
-            }
-          }
-        } catch (storageErr) {
-          console.warn('Storage upload note:', storageErr);
-        }
-
-        // Update kolom avatar_url di tabel profiles
-        await (supabase.from('profiles') as any)
-          .update({ avatar_url: finalUrl })
-          .eq('id', user.id);
-
-        // Update juga di member_evaluations agar sinkron di seluruh leaderboard & sistem
-        await (supabase.from('member_evaluations') as any)
-          .update({ avatar_url: finalUrl })
-          .eq('user_id', user.id);
-      }
-
-      // Update juga di simak_evaluations_overrides
-      try {
-        const rawOv = localStorage.getItem(EVALUATIONS_OVERRIDES_KEY);
-        let ovMap: Record<string, any> = rawOv ? JSON.parse(rawOv) : {};
-        if (ovMap[user.id]) ovMap[user.id] = { ...ovMap[user.id], avatar_url: finalUrl };
-        if (cleanNpm && ovMap[cleanNpm]) ovMap[cleanNpm] = { ...ovMap[cleanNpm], avatar_url: finalUrl };
-        localStorage.setItem(EVALUATIONS_OVERRIDES_KEY, JSON.stringify(ovMap));
-      } catch {}
-
-      // Update di simak_leaderboard_cache
-      try {
-        const rawLb = localStorage.getItem('simak_leaderboard_cache');
-        if (rawLb) {
-          const lb = JSON.parse(rawLb);
-          const updatedLb = lb.map((item: any) =>
-            item.user_id === user.id || (cleanNpm && normalizeStudentId(item.npm || item.nim) === cleanNpm)
-              ? { ...item, avatar_url: finalUrl }
-              : item
-          );
-          localStorage.setItem('simak_leaderboard_cache', JSON.stringify(updatedLb));
-        }
-      } catch {}
-
-      // Broadcast update ke seluruh tab & komponen admin
-      try {
-        window.dispatchEvent(
-          new CustomEvent('simak_avatar_updated', {
-            detail: { userId: user.id, npm: cleanNpm, avatarUrl: finalUrl },
-          })
-        );
-      } catch {}
-
-      setLeaderboard((prev) =>
-        prev.map((item) =>
-          item.user_id === user.id || (cleanNpm && normalizeStudentId(item.npm || item.nim) === cleanNpm)
-            ? { ...item, avatar_url: finalUrl }
-            : item
-        )
-      );
-
-      showToast('Foto profil ID Card berhasil dipasang dan tersinkronisasi!', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Gagal memproses foto profil.', 'error');
+      await save(file ? await processProfileImage(file) : null);
+      showToast(file ? 'Foto profil tersimpan di Supabase.' : 'Foto profil berhasil dihapus.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Perubahan foto belum terkonfirmasi.', 'error');
     } finally {
       setIsUploadingAvatar(false);
-      if (avatarFileInputRef.current) {
-        avatarFileInputRef.current.value = '';
-      }
     }
   };
 
-  const handleRemoveAvatar = async () => {
-    if (!confirm('Apakah Anda yakin ingin menghapus foto profil ini?')) return;
-
-    setIsUploadingAvatar(true);
-    try {
-      const cleanNpm = normalizeStudentId(profile.npm || profile.nim || user.npm || user.nim || '');
-      try {
-        localStorage.removeItem('simak_avatar_' + user.id);
-        if (cleanNpm) localStorage.removeItem('simak_avatar_' + cleanNpm);
-      } catch {}
-
-      setProfile((prev) => ({
-        ...prev,
-        avatarUrl: null,
-      }));
-
-      if (!user.id.startsWith('demo-')) {
-        await (supabase.from('profiles') as any)
-          .update({ avatar_url: null })
-          .eq('id', user.id);
-
-        await (supabase.from('member_evaluations') as any)
-          .update({ avatar_url: null })
-          .eq('user_id', user.id);
-      }
-
-      try {
-        window.dispatchEvent(
-          new CustomEvent('simak_avatar_updated', {
-            detail: { userId: user.id, npm: cleanNpm, avatarUrl: null },
-          })
-        );
-      } catch {}
-
-      setLeaderboard((prev) =>
-        prev.map((item) =>
-          item.user_id === user.id || (cleanNpm && normalizeStudentId(item.npm || item.nim) === cleanNpm)
-            ? { ...item, avatar_url: null }
-            : item
-        )
-      );
-
-      showToast('Foto profil berhasil dihapus.', 'info');
-    } catch (err: any) {
-      showToast(err.message || 'Gagal menghapus foto profil.', 'error');
-    } finally {
-      setIsUploadingAvatar(false);
-    }
+  const handleAvatarFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) void changePhoto(file);
   };
 
   // Toast Notification State
@@ -991,30 +836,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         } catch {}
       }
 
-      const cachedAvatar = (() => {
-        try {
-          return localStorage.getItem('simak_avatar_' + user.id);
-        } catch {
-          return null;
-        }
-      })();
       const studentId = p?.npm || p?.nim || user.npm || user.nim || '-';
       const cleanId = normalizeStudentId(studentId);
-      const cachedAvatarByNpm = cleanId ? localStorage.getItem('simak_avatar_' + cleanId) : null;
-      const effectiveAvatar = p?.avatar_url || cachedAvatar || cachedAvatarByNpm || null;
-      if (effectiveAvatar) {
-        try {
-          if (!cachedAvatar) localStorage.setItem('simak_avatar_' + user.id, effectiveAvatar);
-          if (cleanId && !cachedAvatarByNpm) localStorage.setItem('simak_avatar_' + cleanId, effectiveAvatar);
-        } catch {}
-      }
       const ov = overrides[cleanId] || myOverride;
 
       const finalPhone = p?.phone || localExtra?.phone || null;
       const finalProdi = p?.study_program || localExtra?.study_program || null;
       const finalBio = p?.bio || localExtra?.bio || null;
       let finalFullName = p?.full_name || ov?.full_name || localExtra?.full_name || user.fullName;
-      let finalAvatar = effectiveAvatar;
       const seedMatch = DEFAULT_ROSTER_60.find((m) => m.npm === cleanId);
       const finalDivision = p?.division || ov?.division || seedMatch?.division || user.division;
       const finalRole = p?.role || ov?.role || seedMatch?.role || user.role;
@@ -1039,7 +868,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         semester: effectiveSeed?.semester ?? null,
         penerimaan: effectiveSeed?.penerimaan ?? null,
         bio: finalBio,
-        avatarUrl: finalAvatar,
       });
       setEditFullName(finalFullName);
       setEditPhone(finalPhone || '');
@@ -1233,7 +1061,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const cloudData = await fetchEvaluationsCloud();
       const { data } = await supabase
         .from('member_evaluations')
-        .select('*')
+        .select('user_id,npm,nim,total_points,attendance_percentage,predicate')
         .order('total_points', { ascending: false });
 
       const officialNpmSet = new Set(DEFAULT_ROSTER_60.map((m) => m.npm));
@@ -1260,7 +1088,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             total_points: item.total_points ?? prev.total_points,
             attendance_percentage: item.attendance_percentage ?? prev.attendance_percentage,
             predicate: item.predicate || prev.predicate,
-            avatar_url: item.avatar_url || prev.avatar_url,
           });
         }
       }
@@ -1408,7 +1235,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     try {
       const { data: evalData } = await supabase
         .from('member_evaluations')
-        .select('*')
+        .select('user_id,npm,nim,full_name,division,role,total_points,total_hadir,total_izin,total_alfa,attendance_percentage,predicate')
         .eq('user_id', user.id)
         .maybeSingle();
 
@@ -1419,17 +1246,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           user_id: user.id,
           npm: ev.npm || ev.nim || profile.npm,
           nim: ev.npm || ev.nim || profile.npm,
-          email: ev.email || null,
+          email: null,
           full_name: ev.full_name || profile.fullName,
           division: ev.division || (profile.division as any),
           role: ev.role || profile.role,
-          avatar_url: ev.avatar_url || (() => {
-            try {
-              return localStorage.getItem('simak_avatar_' + user.id) || null;
-            } catch {
-              return null;
-            }
-          })(),
           total_points: Number(ev.total_points ?? 0),
           total_hadir: Number(ev.total_hadir ?? 0),
           total_izin: Number(ev.total_izin ?? 0),
@@ -1819,19 +1639,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       }
     };
 
-    const handleAvatarUpdated = (e: any) => {
-      const detail = e?.detail;
-      if (!detail) return;
-      const cleanNpm = normalizeStudentId(detail.npm || '');
-      setLeaderboard((prev) =>
-        prev.map((item) =>
-          item.user_id === detail.userId || (cleanNpm && normalizeStudentId(item.npm || item.nim) === cleanNpm)
-            ? { ...item, avatar_url: detail.avatarUrl }
-            : item
-        )
-      );
-    };
-
     const cleanupMesh = initMeshSync({
       onEventMutated: (ev) => {
         handleEventSync({ detail: ev });
@@ -1865,7 +1672,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     window.addEventListener('simak_attendance_sync', handleAttSubmittedOrSynced);
     window.addEventListener('simak_evaluations_sync', handleAttSubmittedOrSynced);
     window.addEventListener('simak_offline_synced', updateOfflineCount);
-    window.addEventListener('simak_avatar_updated', handleAvatarUpdated);
     window.addEventListener('online', updateOfflineCount);
     window.addEventListener('offline', updateOfflineCount);
 
@@ -1899,7 +1705,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       window.removeEventListener('simak_attendance_sync', handleAttSubmittedOrSynced);
       window.removeEventListener('simak_evaluations_sync', handleAttSubmittedOrSynced);
       window.removeEventListener('simak_offline_synced', updateOfflineCount);
-      window.removeEventListener('simak_avatar_updated', handleAvatarUpdated);
       window.removeEventListener('online', updateOfflineCount);
       window.removeEventListener('offline', updateOfflineCount);
     };
@@ -2052,7 +1857,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setIsCameraStarting(false);
   };
 
-  const isSimulation = React.useContext(Simulation) !== null;
   useEffect(() => {
     if (!showProfileModal || !showPasswordForm) {
       setOldPassword('');
@@ -2916,28 +2720,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             >
               <div className="w-full h-full rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-blue-400 to-indigo-400 shadow-xl shadow-blue-900/50 relative overflow-hidden">
                 <div className="w-full h-full rounded-full bg-slate-900 border-2 border-white flex items-center justify-center text-white font-black text-2xl uppercase overflow-hidden">
-                  {profile.avatarUrl ? (
-                    <img
-                      src={profile.avatarUrl}
-                      alt={profile.fullName}
-                      draggable={false}
-                      className="w-full h-full object-cover"
-                      crossOrigin="anonymous"
-                    />
-                  ) : (
-                    profile.fullName.charAt(0)
-                  )}
+                  <MemberPhoto member={profile} className="size-full" fallback={profile.fullName.charAt(0)} />
                 </div>
 
                 {/* Hover Overlay Kamera */}
                 <div className="absolute inset-0 bg-slate-950/60 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-[9px] font-bold">
                   <Camera className="w-4 h-4 text-white mb-0.5" />
-                  <span>{profile.avatarUrl ? 'Ganti' : 'Pasang'}</span>
+                  <span>{hasPhoto ? 'Ganti' : 'Pasang'}</span>
                 </div>
               </div>
 
               <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-500 border-2 border-slate-900 flex items-center justify-center shadow-xs">
-                {profile.avatarUrl ? (
+                {hasPhoto ? (
                   <CheckCircle2 className="w-3 h-3 text-white" />
                 ) : (
                   <Camera className="w-2.5 h-2.5 text-white" />
@@ -3151,15 +2945,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-xs font-bold transition cursor-pointer"
               title="Pengaturan Profil Anggota"
             >
-              {profile.avatarUrl ? (
-                <img
-                  src={profile.avatarUrl}
-                  alt={profile.fullName}
-                  className="w-4 h-4 rounded-full object-cover shrink-0"
-                />
-              ) : (
-                <Settings className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              )}
+              <MemberPhoto member={profile} className="size-4 rounded-full"
+                fallback={<Settings className="w-3.5 h-3.5 text-slate-500 shrink-0" />} />
               <span className="hidden sm:inline">Profil</span>
             </button>
 
@@ -3911,18 +3698,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 </span>
                               </div>
                               <div className="flex items-center gap-2.5">
-                                {topThree[1]?.avatar_url ? (
-                                  <img
-                                    src={topThree[1].avatar_url}
-                                    alt={topThree[1].full_name}
-                                    className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200 shadow-xs"
-                                    crossOrigin="anonymous"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200">
-                                    {topThree[1]?.full_name?.charAt(0)}
-                                  </div>
-                                )}
+                                <MemberPhoto member={topThree[1]} className="size-10 rounded-full border border-slate-200" />
                                 <div className="min-w-0">
                                   <h5 className="font-extrabold text-xs text-slate-900 line-clamp-1">
                                     {topThree[1]?.full_name}
@@ -3946,18 +3722,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 </span>
                               </div>
                               <div className="flex items-center gap-3">
-                                {topThree[0]?.avatar_url ? (
-                                  <img
-                                    src={topThree[0].avatar_url}
-                                    alt={topThree[0].full_name}
-                                    className="w-12 h-12 rounded-full object-cover shrink-0 border-2 border-amber-300 shadow-sm"
-                                    crossOrigin="anonymous"
-                                  />
-                                ) : (
-                                  <div className="w-12 h-12 rounded-full bg-amber-300 text-amber-950 font-black text-sm flex items-center justify-center shrink-0 border-2 border-amber-400 shadow-sm">
-                                    {topThree[0]?.full_name?.charAt(0)}
-                                  </div>
-                                )}
+                                <MemberPhoto member={topThree[0]} className="size-12 rounded-full border-2 border-amber-300 shadow-sm" />
                                 <div className="min-w-0">
                                   <h5 className="font-black text-sm text-slate-900 line-clamp-1">
                                     {topThree[0]?.full_name}
@@ -3985,18 +3750,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 </span>
                               </div>
                               <div className="flex items-center gap-2.5">
-                                {topThree[2]?.avatar_url ? (
-                                  <img
-                                    src={topThree[2].avatar_url}
-                                    alt={topThree[2].full_name}
-                                    className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200 shadow-xs"
-                                    crossOrigin="anonymous"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200">
-                                    {topThree[2]?.full_name?.charAt(0)}
-                                  </div>
-                                )}
+                                <MemberPhoto member={topThree[2]} className="size-10 rounded-full border border-slate-200" />
                                 <div className="min-w-0">
                                   <h5 className="font-extrabold text-xs text-slate-900 line-clamp-1">
                                     {topThree[2]?.full_name}
@@ -4152,17 +3906,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                       {rankNumber}
                                     </span>
 
-                                    {member.avatar_url ? (
-                                      <img
-                                        src={member.avatar_url}
-                                        alt=""
-                                        className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200"
-                                      />
-                                    ) : (
-                                      <div className="w-7 h-7 rounded-full bg-slate-200/80 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200">
-                                        {member.full_name?.charAt(0)}
-                                      </div>
-                                    )}
+                                    <MemberPhoto member={member} className="size-7 rounded-full" />
 
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -5105,11 +4849,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 title="Pilih foto profil"
               >
                 <div className="w-full h-full rounded-full bg-slate-900 border-2 border-white flex items-center justify-center text-white font-black text-xl uppercase overflow-hidden">
-                  {profile.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt={profile.fullName} className="w-full h-full object-cover" />
-                  ) : (
-                    profile.fullName.charAt(0)
-                  )}
+                  <MemberPhoto member={profile} className="size-full" fallback={profile.fullName.charAt(0)} />
                 </div>
                 <div className="absolute inset-0 bg-slate-950/60 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                   <Camera className="w-5 h-5 text-white" />
@@ -5130,12 +4870,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
                   >
                     <Camera className="w-3 h-3" />
-                    <span>{isUploadingAvatar ? 'Memproses...' : profile.avatarUrl ? 'Ganti Foto' : 'Unggah Foto'}</span>
+                    <span>{isUploadingAvatar ? 'Memproses...' : hasPhoto ? 'Ganti Foto' : 'Unggah Foto'}</span>
                   </button>
-                  {profile.avatarUrl && (
+                  {hasPhoto && (
                     <button
                       type="button"
-                      onClick={handleRemoveAvatar}
+                      onClick={() => void changePhoto(null)}
                       disabled={isUploadingAvatar}
                       className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold transition cursor-pointer"
                     >

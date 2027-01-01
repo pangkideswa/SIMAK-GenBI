@@ -442,7 +442,7 @@ export async function recordUnifiedAttendance(
       full_name: input.userFullName,
       division: (input.userDivision as Division) || 'Publikasi dan Sosialisasi',
       role: (input.userRole as Role) || 'member',
-      avatar_url: currentEval?.avatar_url || null,
+      avatar_url: null,
       total_points: nextPoints,
       total_hadir: nextHadir,
       total_izin: totalIzin,
@@ -553,6 +553,9 @@ export async function recordUnifiedAttendance(
 export function sanitizeMemberIdentity<T extends Record<string, any>>(member: T): T {
   if (!member || typeof member !== 'object') return member;
   const clone: any = { ...member };
+  // Photos belong to profiles only, never to synced evaluations or browser storage.
+  delete clone.avatar_url;
+  delete clone.avatarUrl;
   const rawName = String(
     clone.full_name ||
       clone.fullName ||
@@ -598,86 +601,6 @@ export function sanitizeMemberIdentity<T extends Record<string, any>>(member: T)
 }
 
 /**
- * Mengambil foto avatar pengguna secara cerdas dengan fallback berlapis:
- * 1. userOrItem.avatar_url (URL valid)
- * 2. localStorage: simak_avatar_{userId}
- * 3. localStorage: simak_avatar_{cleanNpm}
- * 4. localStorage: simak_user_session
- * 5. Supabase / overrides
- */
-export function resolveAvatarUrl(userOrItem: any): string | null {
-  if (!userOrItem) return null;
-  const rawName = String(userOrItem.full_name || userOrItem.fullName || userOrItem.name || userOrItem.member_name || '');
-  const cleanNpm = normalizeStudentId(
-    userOrItem.npm || userOrItem.nim || userOrItem.userNpm || userOrItem.member_npm
-  );
-  const userId = String(userOrItem.user_id || userOrItem.userId || userOrItem.id || '');
-  const rawEmail = String(userOrItem.email || '');
-
-  // Akun Pangki Deswa Rayhandi / Demo BPH / Super Admin tidak boleh memiliki foto avatar sama sekali
-  if (
-    rawName.toLowerCase().includes('pangki') ||
-    cleanNpm === '2414101078' ||
-    rawEmail.toLowerCase().includes('pangki')
-  ) {
-    return null;
-  }
-  if (
-    userOrItem.avatar_url &&
-    typeof userOrItem.avatar_url === 'string' &&
-    userOrItem.avatar_url.trim().length > 10
-  ) {
-    return userOrItem.avatar_url;
-  }
-
-  if (userId) {
-    try {
-      const saved = localStorage.getItem(`simak_avatar_${userId}`);
-      if (saved && typeof saved === 'string' && saved.trim().length > 10) return saved;
-    } catch {}
-  }
-
-  if (cleanNpm) {
-    try {
-      const saved = localStorage.getItem(`simak_avatar_${cleanNpm}`);
-      if (saved && typeof saved === 'string' && saved.trim().length > 10) return saved;
-    } catch {}
-  }
-
-  // Cek jika tersimpan di session login
-  try {
-    const rawSession = localStorage.getItem('simak_user_session');
-    if (rawSession) {
-      const sess = JSON.parse(rawSession);
-      const sessNpm = normalizeStudentId(sess.npm || sess.nim);
-      if ((sess.id === userId || (cleanNpm && sessNpm === cleanNpm)) && sess.avatarUrl) {
-        return sess.avatarUrl;
-      }
-    }
-  } catch {}
-
-  // Cek pencarian prefix key simak_avatar_ di localStorage jika tersimpan dengan ID / NPM terkait
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('simak_avatar_')) {
-        const val = localStorage.getItem(key);
-        if (val && val.length > 50) {
-          if (cleanNpm && key.includes(cleanNpm)) {
-            return val;
-          }
-          if (userId && key.includes(userId)) {
-            return val;
-          }
-        }
-      }
-    }
-  } catch {}
-
-  return null;
-}
-
-/**
  * Gabungkan data evaluasi dari Supabase dengan Overrides Lokal
  * Menjamin poin yang bertambah tidak pernah hilang saat refresh / re-fetch
  * Selalu mengesampingkan dan memfilter akun Super Admin agar tidak masuk ke leaderboard / rekap
@@ -707,11 +630,11 @@ export function applyEvaluationsOverrides(
       const cleanId = normalizeStudentId(item.npm || item.nim);
       const wl = whitelistOverrides[cleanId];
       const ov = overrides[cleanId] || overrides[item.user_id];
-      const effectiveAvatar = resolveAvatarUrl(item) || resolveAvatarUrl(ov);
+
 
       let updated: MemberEvaluation = {
         ...item,
-        avatar_url: effectiveAvatar,
+        avatar_url: null,
       };
 
       // 1. Terapkan sinkronisasi Divisi, Role, Jabatan, dan Nama dari Whitelist SK / Super Admin
@@ -889,7 +812,7 @@ export async function approveAttendanceSync(
           full_name: targetUser.full_name || currentEval?.full_name || 'Anggota GenBI',
           division: targetUser.division || currentEval?.division || 'Publikasi dan Sosialisasi',
           role: targetUser.role || currentEval?.role || 'member',
-          avatar_url: currentEval?.avatar_url || null,
+          avatar_url: null,
           total_points: nextPoints,
           total_hadir: Number(currentEval?.total_hadir ?? 0),
           total_izin: Number(currentEval?.total_izin ?? 0),
@@ -1170,7 +1093,7 @@ export async function recordBphDirectIzin(input: DirectIzinInput): Promise<Direc
       full_name: input.targetFullName || currentEval?.full_name || 'Anggota GenBI',
       division: (input.targetDivision as Division) || 'Publikasi dan Sosialisasi',
       role: (input.targetRole as Role) || 'member',
-      avatar_url: currentEval?.avatar_url || null,
+      avatar_url: null,
       total_points: nextPoints,
       total_hadir: prevHadir,
       total_izin: prevIzin + (input.status === 'izin' ? 1 : 0),
@@ -1286,7 +1209,7 @@ export async function recordBphKeaktifanBonus(input: {
     full_name: input.fullName,
     division: input.division || 'Publikasi dan Sosialisasi',
     role: input.role || 'member',
-    avatar_url: currentEval?.avatar_url || null,
+    avatar_url: null,
     total_points: nextPoints,
     total_hadir: Number(currentEval?.total_hadir ?? 0),
     total_izin: Number(currentEval?.total_izin ?? 0),

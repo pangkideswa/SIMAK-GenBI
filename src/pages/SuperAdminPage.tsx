@@ -1,3 +1,5 @@
+import { MemberPhoto } from '../components/ProfilePhotos';
+import { PaginationControls } from '../components/PaginationControls';
 import { SoftToast } from '../components/SoftToast';
 import { SoftDialog } from '../components/SoftDialog';
 import { DashboardBanner } from '../components/DashboardBanner';
@@ -123,6 +125,9 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDivision, setFilterDivision] = useState<string>('all');
   const [filterRole, setFilterRole] = useState<string>('all');
+
+  const [memberPage, setMemberPage] = useState(1);
+  const memberListTop = React.useRef<HTMLDivElement>(null);
 
   // Master Jabatan & Divisi State
   const [masterJabatanList, setMasterJabatanList] = useState<MasterJabatan[]>(getMasterJabatanList());
@@ -967,6 +972,28 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
     return matchQuery && matchDivision && matchRole;
   });
 
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredMembers.length / pageSize));
+  const currentPage = Math.min(memberPage, totalPages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const visibleMembers = filteredMembers.slice(pageStart, pageStart + pageSize);
+
+  useEffect(() => {
+    // Jika pengguna terakhir di halaman dihapus, tetap di halaman yang tersedia.
+    setMemberPage(page => Math.min(page, totalPages));
+  }, [totalPages]);
+
+  const memberPagination = (
+    <PaginationControls
+      page={currentPage}
+      totalPages={totalPages}
+      onPageChange={(page) => {
+        setMemberPage(page);
+        memberListTop.current?.scrollIntoView({ block: 'start' });
+      }}
+    />
+  );
+
   const renderJabatanBadge = (m: MemberUser) => {
     const jab = resolveUserJabatan(m);
     if (jab === 'Ketua Umum') {
@@ -1273,7 +1300,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setMemberPage(1);
+                  }}
                   placeholder="Cari berdasarkan nama, NPM, atau email..."
                   className="w-full pl-10 pr-4 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                 />
@@ -1282,7 +1312,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
               <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
                 <select
                   value={filterRole}
-                  onChange={(e) => setFilterRole(e.target.value)}
+                  onChange={(e) => {
+                    setFilterRole(e.target.value);
+                    setMemberPage(1);
+                  }}
                   className="flex-1 min-w-0 sm:flex-none px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-slate-200 font-bold focus:outline-none cursor-pointer truncate"
                 >
                   <option value="all">Semua Jabatan</option>
@@ -1293,7 +1326,10 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
                 <select
                   value={filterDivision}
-                  onChange={(e) => setFilterDivision(e.target.value)}
+                  onChange={(e) => {
+                    setFilterDivision(e.target.value);
+                    setMemberPage(1);
+                  }}
                   className="flex-1 min-w-0 sm:flex-none px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-slate-200 font-bold focus:outline-none cursor-pointer truncate"
                 >
                   <option value="all">Semua Divisi</option>
@@ -1302,6 +1338,15 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div ref={memberListTop} className="scroll-mt-24 space-y-3 md:scroll-mt-40">
+              <p role="status" className="text-xs font-semibold text-slate-200">
+                {filteredMembers.length
+                  ? `${pageStart + 1}–${pageStart + visibleMembers.length} dari ${filteredMembers.length} pengguna`
+                  : isLoading ? 'Memuat pengguna…' : 'Tidak ada pengguna yang cocok.'}
+              </p>
+              {memberPagination}
             </div>
 
             {/* Tampilan Desktop (Tabel Presisi) */}
@@ -1319,7 +1364,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
-                    {filteredMembers.map((rawM) => {
+                    {visibleMembers.map((rawM) => {
                       const m = sanitizeMemberIdentity(rawM);
                       return (
                       <tr key={m.npm} className="hover:bg-blue-950/30 transition">
@@ -1329,7 +1374,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                           </span>
                         </td>
                         <td className="py-3 px-4 font-bold text-white">
-                          <span>{m.fullName}</span>
+                          <span className="flex items-center gap-2"><MemberPhoto member={m} />{m.fullName}</span>
                           {(m.study_program || m.semester || m.penerimaan) && (
                             <div className="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] font-medium text-slate-400">
                               {m.study_program && <span>{m.study_program}</span>}
@@ -1406,7 +1451,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
 
             {/* Tampilan Mobile (Kartu Modern Presisi Tanpa Terpotong) */}
             <div className="sm:hidden space-y-3">
-              {filteredMembers.map((rawM) => {
+              {visibleMembers.map((rawM) => {
                 const m = sanitizeMemberIdentity(rawM);
                 return (
                 <div
@@ -1415,8 +1460,8 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 break-words">
-                      <h4 className="font-extrabold text-white text-sm leading-snug">
-                        {m.fullName}
+                      <h4 className="flex items-center gap-2 font-extrabold text-white text-sm leading-snug">
+                        <MemberPhoto member={m} />{m.fullName}
                       </h4>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         <span className="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 font-mono text-[11px]">
@@ -1499,6 +1544,7 @@ export const SuperAdminPage: React.FC<SuperAdminPageProps> = ({ onLogout }) => {
                 );
               })}
             </div>
+            {memberPagination}
           </div>
         )}
 

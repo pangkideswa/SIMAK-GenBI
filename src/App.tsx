@@ -1,3 +1,4 @@
+import { ProfilePhotos } from './components/ProfilePhotos';
 import { lazy, Suspense, useState, useEffect, type FormEvent } from 'react';
 import { DocumentVerificationView } from './components/DocumentVerificationView';
 import { SatelliteLoader } from './components/SatelliteLoader';
@@ -365,6 +366,7 @@ export function App() {
         />
       }
     >
+      <ProfilePhotos key={user.id} userId={user.id} role={user.role}>
       {user.role === 'superadmin' ? (
         <SuperAdminPage onLogout={handleLogout} />
       ) : user.role === 'admin' ? (
@@ -384,6 +386,7 @@ export function App() {
       ) : (
         <DashboardPage user={user} onLogout={handleLogout} />
       )}
+      </ProfilePhotos>
       <PwaInstallBanner />
       <PwaUpdatePrompt />
     </Suspense>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 48 418 418">
+  <title>GenBI</title>
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#0065ad"/>
+      <stop offset=".56" stop-color="#003680"/>
+      <stop offset="1" stop-color="#001552"/>
+    </linearGradient>
+    <linearGradient id="red">
+      <stop stop-color="#b70000"/>
+      <stop offset=".62" stop-color="#f00"/>
+      <stop offset="1" stop-color="#ed0000"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#blue)">
+    <path d="M144 235C163 144 209 79 274 63Q235 76 229 120Q275 104 316 144C263 116 190 165 144 235Z"/>
+    <path d="M242 166C330 147 403 166 447 222Q416 194 382 202Q417 243 389 293C398 242 319 176 242 166Z"/>
+    <path d="M354 233C402 303 402 396 359 452Q377 416 355 382Q330 420 278 416C334 396 374 308 354 233Z"/>
+    <path d="M310 381C252 435 157 451 94 407Q132 428 166 398Q124 379 122 325C145 378 235 400 310 381Z"/>
+    <path d="M175 355C102 316 54 239 71 169Q69 207 103 230Q106 182 160 161C119 199 126 290 175 355Z"/>
+    <path d="M197 291L249 302L300 291L248 333Z"/>
+  </g>
+  <g fill="#f00">
+    <circle cx="269" cy="93" r="12"/>
+    <circle cx="421.5" cy="229.5" r="12"/>
+    <circle cx="345.5" cy="425.5" r="12"/>
+    <circle cx="117.5" cy="391.5" r="12"/>
+    <circle cx="94" cy="185" r="12"/>
+  </g>
+  <g fill="url(#red)">
+    <path d="M155 247H342L335 257H162Z"/>
+    <path d="M197 259H300V282L249 293L197 283Z"/>
+    <path d="M324 256H326V297Q329 303 325 305Q321 303 324 297Z"/>
+  </g>
+</svg>

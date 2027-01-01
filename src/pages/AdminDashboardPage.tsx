@@ -1,3 +1,4 @@
+import { MemberPhoto } from '../components/ProfilePhotos';
 import { TiedPodium } from '../components/TiedPodium';
 import { ThemeToggle, useSimakTheme } from '../components/SimakTheme';
 import { SoftToast } from '../components/SoftToast';
@@ -102,7 +103,6 @@ import {
   recordBphKeaktifanBonus,
   applyEvaluationsOverrides,
   sanitizeMemberIdentity,
-  resolveAvatarUrl,
   approveAttendanceSync,
   isSuperAdminAccount,
   purgeSuperAdminFromCache,
@@ -600,7 +600,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       const cloudEvals = await fetchEvaluationsCloud();
       const { data: evalData } = await supabase
         .from('member_evaluations')
-        .select('*')
+        .select('user_id,npm,nim,total_points,attendance_percentage,predicate')
         .order('total_points', { ascending: false });
 
       const officialNpmSet = new Set(DEFAULT_ROSTER_60.map((m) => m.npm));
@@ -620,7 +620,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 total_points: item.total_points ?? prev.total_points,
                 attendance_percentage: item.attendance_percentage ?? prev.attendance_percentage,
                 predicate: item.predicate || prev.predicate,
-                avatar_url: item.avatar_url || prev.avatar_url,
               });
             }
           }
@@ -637,7 +636,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             total_points: item.total_points ?? prev.total_points,
             attendance_percentage: item.attendance_percentage ?? prev.attendance_percentage,
             predicate: item.predicate || prev.predicate,
-            avatar_url: item.avatar_url || prev.avatar_url,
           });
         }
       }
@@ -1500,18 +1498,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   useEffect(() => {
     purgeSuperAdminFromCache();
 
-    // Pastikan avatar user saat ini tersimpan di key NPM & ID agar tersinkronisasi 100%
-    try {
-      const cleanUserNpm = normalizeStudentId(user.npm || user.nim || '');
-      const avatarById = user.id ? localStorage.getItem('simak_avatar_' + user.id) : null;
-      const avatarByNpm = cleanUserNpm ? localStorage.getItem('simak_avatar_' + cleanUserNpm) : null;
-      const effectiveAvatar = avatarById || avatarByNpm;
-      if (effectiveAvatar) {
-        if (user.id && !avatarById) localStorage.setItem('simak_avatar_' + user.id, effectiveAvatar);
-        if (cleanUserNpm && !avatarByNpm) localStorage.setItem('simak_avatar_' + cleanUserNpm, effectiveAvatar);
-      }
-    } catch {}
-
     loadAdminData();
     loadWhitelistMembers();
 
@@ -1613,23 +1599,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       }
     };
 
-    const handleAvatarUpdated = (e: any) => {
-      const detail = e?.detail;
-      if (!detail) return;
-      const cleanNpm = normalizeStudentId(detail.npm || '');
-      setEvaluations((prev) =>
-        prev.map((ev) => {
-          if (
-            ev.user_id === detail.userId ||
-            (cleanNpm && normalizeStudentId(ev.npm || ev.nim) === cleanNpm)
-          ) {
-            return { ...ev, avatar_url: detail.avatarUrl };
-          }
-          return ev;
-        })
-      );
-    };
-
     const cleanupMesh = initMeshSync({
       onEventMutated: (ev) => {
         handleEventSync({ detail: ev });
@@ -1662,7 +1631,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     window.addEventListener('simak_evaluations_sync', handleAttSubmitted);
     window.addEventListener('simak_leaderboard_sync', handleAttSubmitted);
     window.addEventListener('simak_period_sync', handlePeriodSync);
-    window.addEventListener('simak_avatar_updated', handleAvatarUpdated);
     window.addEventListener('simak_jabatan_sync', handleJabatanSync);
     window.addEventListener('simak_division_sync', handleDivisionSync);
 
@@ -1679,7 +1647,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       window.removeEventListener('simak_attendance_sync', handleAttSubmitted);
       window.removeEventListener('simak_evaluations_sync', handleAttSubmitted);
       window.removeEventListener('simak_period_sync', handlePeriodSync);
-      window.removeEventListener('simak_avatar_updated', handleAvatarUpdated);
       window.removeEventListener('simak_jabatan_sync', handleJabatanSync);
       window.removeEventListener('simak_division_sync', handleDivisionSync);
     };
@@ -3540,6 +3507,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <span>Dispensasi Izin</span>
                                 </span>
                               )}
+                              <MemberPhoto member={{ user_id: izin.user_id, npm: izin.member_npm, nim: izin.member_nim, full_name: izin.member_name }} />
                               <span className="text-xs font-black text-slate-900">
                                 {izin.member_name}
                               </span>
@@ -3767,17 +3735,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </td>
                               <td data-label="Anggota" className="py-2.5 px-3.5">
                                 <div className="flex items-center gap-2.5">
-                                  {resolveAvatarUrl(m) ? (
-                                    <img
-                                      src={resolveAvatarUrl(m)!}
-                                      alt=""
-                                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200"
-                                    />
-                                  ) : (
-                                    <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200">
-                                      {m.full_name?.charAt(0)}
-                                    </div>
-                                  )}
+                                  <MemberPhoto member={m} className="size-7 rounded-full" />
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
                                       <span className="font-extrabold text-slate-900 block truncate">{m.full_name}</span>
@@ -3968,23 +3926,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {/* JUARA 2 (PERAK) - Kiri */}
                     {scopedEvaluations[1] && (() => {
                       const p1 = sanitizeMemberIdentity(scopedEvaluations[1]);
-                      const p1Avatar = resolveAvatarUrl(p1);
                       return (
                         <div className="order-2 md:order-1 p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-md flex flex-col items-center text-center space-y-3 relative overflow-hidden">
                           <div className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-black uppercase">
                             Peringkat #2
                           </div>
                           <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-slate-200 to-slate-100 ring-4 ring-slate-300 shadow-md flex items-center justify-center text-slate-700 font-black text-xl mt-2 overflow-hidden relative">
-                            {p1Avatar ? (
-                              <img
-                                src={p1Avatar}
-                                alt={p1.full_name}
-                                className="w-full h-full object-cover"
-                                crossOrigin="anonymous"
-                              />
-                            ) : (
-                              p1.full_name.charAt(0)
-                            )}
+                            <MemberPhoto member={p1} className="size-full" fallback={p1.full_name.charAt(0)} />
                           </div>
                           <div className="space-y-0.5">
                             <h4 className="text-sm font-black text-slate-900 line-clamp-1">
@@ -4021,7 +3969,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {/* JUARA 1 (EMAS) - Tengah (Highlight Spotlight) */}
                     {scopedEvaluations[0] && (() => {
                       const p0 = sanitizeMemberIdentity(scopedEvaluations[0]);
-                      const p0Avatar = resolveAvatarUrl(p0);
                       return (
                         <div className="order-1 md:order-2 p-6 rounded-3xl bg-gradient-to-b from-amber-50/80 via-white to-white border-2 border-amber-300 shadow-xl shadow-amber-500/10 flex flex-col items-center text-center space-y-3.5 relative overflow-hidden -translate-y-2">
                           <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500" />
@@ -4030,16 +3977,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <span>Peringkat #1</span>
                           </div>
                           <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-400 to-yellow-200 ring-4 ring-amber-300 shadow-lg flex items-center justify-center text-slate-950 font-black text-2xl overflow-hidden relative">
-                            {p0Avatar ? (
-                              <img
-                                src={p0Avatar}
-                                alt={p0.full_name}
-                                className="w-full h-full object-cover"
-                                crossOrigin="anonymous"
-                              />
-                            ) : (
-                              p0.full_name.charAt(0)
-                            )}
+                            <MemberPhoto member={p0} className="size-full" fallback={p0.full_name.charAt(0)} />
                           </div>
                           <div className="space-y-0.5">
                             <h4 className="text-base font-black text-slate-900 line-clamp-1">
@@ -4076,23 +4014,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {/* JUARA 3 (PERUNGGU) - Kanan */}
                     {scopedEvaluations[2] && (() => {
                       const p2 = sanitizeMemberIdentity(scopedEvaluations[2]);
-                      const p2Avatar = resolveAvatarUrl(p2);
                       return (
                         <div className="order-3 p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-md flex flex-col items-center text-center space-y-3 relative overflow-hidden">
                           <div className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
                             Peringkat #3
                           </div>
                           <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-200 to-amber-100 ring-4 ring-amber-700/30 shadow-md flex items-center justify-center text-amber-900 font-black text-xl mt-2 overflow-hidden relative">
-                            {p2Avatar ? (
-                              <img
-                                src={p2Avatar}
-                                alt={p2.full_name}
-                                className="w-full h-full object-cover"
-                                crossOrigin="anonymous"
-                              />
-                            ) : (
-                              p2.full_name.charAt(0)
-                            )}
+                            <MemberPhoto member={p2} className="size-full" fallback={p2.full_name.charAt(0)} />
                           </div>
                           <div className="space-y-0.5">
                             <h4 className="text-sm font-black text-slate-900 line-clamp-1">
@@ -4215,18 +4143,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                             <td data-label="Anggota" className="py-3.5 px-4">
                               <div className="flex items-center gap-3">
-                                {resolveAvatarUrl(ev) ? (
-                                  <img
-                                    src={resolveAvatarUrl(ev)!}
-                                    alt={ev.full_name}
-                                    className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-200 shadow-xs"
-                                    crossOrigin="anonymous"
-                                  />
-                                ) : (
-                                  <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200 shadow-xs">
-                                    {ev.full_name?.charAt(0)}
-                                  </div>
-                                )}
+                                <MemberPhoto member={ev} className="size-9 rounded-full" />
                                 <div>
                                   <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
                                     <span>{ev.full_name}</span>
@@ -4400,7 +4317,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </span>
                             </td>
                             <td data-label="Nama" className="py-3.5 px-4">
-                              <span className="font-extrabold text-slate-900 block">{w.full_name}</span>
+                              <span className="font-extrabold text-slate-900 flex items-center gap-2"><MemberPhoto member={w} />{w.full_name}</span>
                               {((w as any).study_program || (w as any).semester || (w as any).penerimaan) && (
                                 <span className="text-[10px] text-slate-500 block mt-0.5">
                                   {(w as any).study_program || ''}

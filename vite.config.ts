@@ -258,7 +258,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: 'auto',
-      includeAssets: ['logo-genbi.png', 'logo-BI.png', 'pwa-192.png', 'pwa-maskable-192.png', 'pwa-512.png', 'pwa-maskable-512.png'],
+      includeAssets: ['logo-genbi.png', 'logo-BI.png', 'icons/genbi*.png', 'icons/genbi.svg'],
       manifest: {
         name: 'SIMAK GENBI - Sistem Informasi Manajemen & Keaktifan',
         short_name: 'SIMAK',
@@ -270,19 +270,25 @@ export default defineConfig({
         orientation: 'portrait-primary',
         icons: [
           {
-            src: '/pwa-192.png',
+            src: '/icons/genbi-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/pwa-512.png',
+            src: '/icons/genbi-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/pwa-maskable-512.png',
+            src: '/icons/genbi-maskable-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
+            src: '/icons/genbi-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

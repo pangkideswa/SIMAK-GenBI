@@ -1,5 +1,34 @@
 import { WhatsAppIcon } from './WhatsAppIcon';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function useWibYear() {
+  const [year, setYear] = useState(() => new Date(Date.now() + WIB_OFFSET_MS).getUTCFullYear());
+
+  useEffect(() => {
+    let timer: number;
+    function syncYear() {
+      window.clearTimeout(timer);
+      const now = Date.now() + WIB_OFFSET_MS;
+      setYear(new Date(now).getUTCFullYear());
+      // Jadwalkan tengah malam WIB berikutnya, termasuk setelah PWA aktif kembali.
+      timer = window.setTimeout(syncYear, DAY_MS - (now % DAY_MS));
+    }
+
+    syncYear();
+    document.addEventListener('visibilitychange', syncYear);
+    window.addEventListener('pageshow', syncYear);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncYear);
+      window.removeEventListener('pageshow', syncYear);
+    };
+  }, []);
+
+  return year;
+}
 
 interface FooterProps {
   className?: string;
@@ -12,6 +41,7 @@ export const Footer: React.FC<FooterProps> = ({
   showInstitution = false,
   showWhatsApp = true,
 }) => {
+  const year = useWibYear();
   const rawWa = String(import.meta.env.VITE_SUPERADMIN_WA || '6281233436196').replace(/\D/g, '');
   const waNumber = rawWa.startsWith('0') ? '62' + rawWa.slice(1) : rawWa;
   const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(
@@ -41,7 +71,7 @@ export const Footer: React.FC<FooterProps> = ({
             </p>
           )}
           <p>
-            ©2026 SIMAK GenBI. All Rights Reserved
+            ©{year} SIMAK GenBI. All Rights Reserved
           </p>
         </div>
       </footer>
